@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { startTaskComparison, useOfframp } from "@/lib/client/store";
 import { CURRENT_CLOSED_MODELS as CLOSED_MODELS } from "@/lib/closed-models";
 import { DEFAULT_CANDIDATES, OPEN_MODELS, ROLE_MODELS, getOpenModel } from "@/lib/models";
+import { hostedProvider } from "@/lib/hosted";
 import type { EvalCase, OutputFormat } from "@/lib/types";
 import { PRESETS, type ClosedProvider, type TaskPreset } from "./presets";
 import { buildCallSite, buildScan, casesToLines, defaultTaskType, parseInputs, templateVariables, MAX_INPUTS, type TaskForm } from "./task";
@@ -19,7 +20,6 @@ import { buildCallSite, buildScan, casesToLines, defaultTaskType, parseInputs, t
 const PROVIDERS: { id: ClosedProvider; label: string; vendor: string; keyHint: string }[] = [
   { id: "openai", label: "OpenAI", vendor: "OpenAI", keyHint: "sk-…" },
   { id: "anthropic", label: "Anthropic", vendor: "Anthropic", keyHint: "sk-ant-…" },
-  { id: "google", label: "Google", vendor: "Google", keyHint: "AIza…" },
 ];
 const CUSTOM = "__custom__";
 const selectCls = "h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -49,7 +49,12 @@ export default function ComparePage() {
   const vars = templateVariables(form.userPromptTemplate);
   const callSite = React.useMemo(() => buildCallSite(form), [form]);
   const parsed = React.useMemo(() => parseInputs(inputs, callSite), [inputs, callSite]);
-  const hasKey = !!apiKey.trim();
+  const [hosted, setHosted] = React.useState<{ openai?: boolean; anthropic?: boolean }>({});
+  React.useEffect(() => { fetch("/api/keys").then((r) => r.json()).then((h: { openai?: boolean; anthropic?: boolean }) => setHosted(h ?? {})).catch(() => {}); }, []);
+  const typedKey = !!apiKey.trim();
+  const demoProvider = hostedProvider(form.provider, form.model);
+  const demoKey = !typedKey && !!demoProvider && !!hosted[demoProvider];
+  const hasKey = typedKey || demoKey;
   const hasModel = !!form.model.trim();
   const allExpected = parsed.cases.length > 0 && parsed.withExpected === parsed.cases.length;
   const refName = getOpenModel(ROLE_MODELS.openReference)?.name ?? ROLE_MODELS.openReference;
@@ -101,7 +106,7 @@ export default function ComparePage() {
     const scan = buildScan(callSite);
     void startTaskComparison({
       scan, cases: parsed.cases, candidates,
-      closedKeys: hasKey ? { [form.provider]: apiKey } : undefined,
+      closedKeys: typedKey ? { [form.provider]: apiKey } : undefined,
     });
     router.push("/audit");
   }
@@ -237,7 +242,7 @@ export default function ComparePage() {
             </div>
           </div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Lock className="size-4 shrink-0" aria-hidden /> The key stays in this tab&apos;s memory. It is sent once per request to run your closed model and is never stored or logged.
+            <Lock className="size-4 shrink-0" aria-hidden /> {demoKey ? "No key needed for this model: a demo key with a spending cap runs it. Paste your own to use yours. " : ""}The key stays in this tab&apos;s memory. It is sent once per request to run your closed model and is never stored or logged.
           </p>
         </CardContent>
       </Card>
@@ -271,7 +276,7 @@ export default function ComparePage() {
         <p className="flex items-start gap-2 text-base">
           <Info className="mt-0.5 size-5 shrink-0" aria-hidden />
           <span>
-            {refKind === "closed" && <>Open models will be compared against <b>{form.model}</b>, run now with your key on the same inputs{allExpected ? ", and every model is also scored against your expected answers" : ""}.</>}
+            {refKind === "closed" && <>Open models will be compared against <b>{form.model}</b>, run now with {demoKey ? "the demo key" : "your key"} on the same inputs{allExpected ? ", and every model is also scored against your expected answers" : ""}.</>}
             {refKind === "gold" && <>No API key, so <b>{form.model || "your closed model"}</b> will not run. Open models will be scored against <b>your expected answers</b>.</>}
             {refKind === "open_reference" && <>No API key and no expected answers, so <b>{form.model || "your closed model"}</b> will not run. Open models will be compared against an <b>open reference model ({refName})</b>, not against your closed model.</>}
           </span>

@@ -1,6 +1,7 @@
 // Owner: agent B (eval engine). Browser-side orchestration of an audit.
 // Many short requests (/api/cases, /api/run, /api/score), at most 4 in flight, never one long request.
 // Closed keys are sent only with the request that runs the original closed model.
+import { HOSTED_KEY, hostedProvider } from "@/lib/hosted";
 import type { ScanResult, AuditReport, ClosedKeys, CallSiteReport, CallSite, EvalCase, ModelOutput, CaseScore } from "@/lib/types";
 import { DEFAULT_CANDIDATES, getOpenModel } from "@/lib/models";
 import { decideReference, buildCallSiteReport, buildSkippedReport, buildAuditReport, summarize } from "@/lib/evals/aggregate";
@@ -74,7 +75,13 @@ export function skipReason(cs: CallSite): string | null {
 export async function runAudit(scan: ScanResult, opts: AuditOptions, onProgress: (p: AuditProgress) => void): Promise<AuditReport> {
   const candidates = opts.candidates?.length ? opts.candidates : DEFAULT_CANDIDATES;
   const n = Math.max(1, Math.min(12, opts.casesPerSite || 6));
-  const keys = opts.closedKeys;
+  // Where no key was typed in, use the server's demo key if it covers the call's provider and model.
+  let hosted: { openai?: boolean; anthropic?: boolean } = {};
+  if (!opts.closedKeys?.openai || !opts.closedKeys?.anthropic) { try { hosted = (await fetch("/api/keys").then((r) => r.json())) as typeof hosted; } catch { /* no demo keys */ } }
+  const keysFor = (cs: CallSite): ClosedKeys | undefined => {
+    const p = hostedProvider(cs.provider, cs.model);
+    return p && hosted?.[p] && !opts.closedKeys?.[p] ? { ...opts.closedKeys, [p]: HOSTED_KEY } : opts.closedKeys;
+  };
   const sites = scan.callSites.slice(0, opts.maxCallSites ?? scan.callSites.length);
   const limit = makeLimiter(MAX_IN_FLIGHT);
   const completed: CallSiteReport[] = [];
@@ -94,6 +101,7 @@ export async function runAudit(scan: ScanResult, opts: AuditOptions, onProgress:
   async function auditSite(cs: CallSite): Promise<CallSiteReport> {
     const skip = skipReason(cs);
     if (skip) return buildSkippedReport(cs, skip);
+    const keys = keysFor(cs);
 
     let cases: EvalCase[];
     try {

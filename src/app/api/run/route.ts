@@ -5,6 +5,7 @@ import { runModel, isClosedOriginal } from "@/lib/evals/run";
 import { getOpenModel } from "@/lib/models";
 import { callSiteSchema, caseSchema, closedKeysSchema, readJson, badRequest, MAX_CASES_PER_REQUEST } from "@/lib/evals/schemas";
 import { errMsg } from "@/lib/evals/util";
+import { HOSTED_KEY, HOSTED_PROVIDERS, hostedProvider } from "@/lib/hosted";
 
 export const maxDuration = 60;
 
@@ -18,7 +19,14 @@ const bodySchema = z.object({
 export async function POST(req: Request) {
   const parsed = bodySchema.safeParse(await readJson(req));
   if (!parsed.success) return badRequest(parsed.error);
-  const { callSite, cases, modelId, closedKeys } = parsed.data;
+  const { callSite, cases, modelId } = parsed.data;
+  let closedKeys = parsed.data.closedKeys;
+  // Demo keys: only for the listed models, and only when the request is for this call site's original model.
+  for (const p of HOSTED_PROVIDERS) {
+    if (closedKeys?.[p] !== HOSTED_KEY) continue;
+    const k = p === "openai" ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
+    closedKeys = { ...closedKeys, [p]: k && hostedProvider(callSite.provider, modelId) === p && modelId === callSite.model ? k : undefined };
+  }
   if (!getOpenModel(modelId) && !isClosedOriginal(callSite, modelId)) {
     return badRequest("modelId must be a Token Factory catalogue model or this call site's original closed model");
   }

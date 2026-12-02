@@ -30,7 +30,6 @@ export default function ConnectPage() {
   const [token, setToken] = React.useState("");
   const [openai, setOpenai] = React.useState("");
   const [anthropic, setAnthropic] = React.useState("");
-  const [google, setGoogle] = React.useState("");
   const [loadingSample, setLoadingSample] = React.useState(false);
   const busy = s.status === "scanning" || s.status === "running";
 
@@ -44,7 +43,7 @@ export default function ConnectPage() {
   }
 
   function scanSampleLive() {
-    void startScanAndAudit({ sample: true, closedKeys: { openai, anthropic, google } });
+    void startScanAndAudit({ sample: true, closedKeys: { openai, anthropic } });
     router.push("/audit");
   }
 
@@ -52,7 +51,7 @@ export default function ConnectPage() {
     e.preventDefault();
     const url = parseRepoUrl(repoUrl);
     if (!url) { toast.error("Enter a GitHub repository URL, e.g. https://github.com/owner/repo"); return; }
-    void startScanAndAudit({ repoUrl: url, token, closedKeys: { openai, anthropic, google } });
+    void startScanAndAudit({ repoUrl: url, token, closedKeys: { openai, anthropic } });
     router.push("/audit");
   }
 
@@ -64,7 +63,7 @@ export default function ConnectPage() {
         <p className="mt-2 text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Quick tour:</span> open the sample audit, click a call and its Cases tab to see closed and open answers side by side, then generate its patch under Migration plan.</p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <Card size="sm" className="shadow-none ring-primary/40 ring-2">
           <CardHeader>
             <div className="mb-1 grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><FileBarChart2 className="size-4" /></div>
@@ -125,12 +124,11 @@ export default function ConnectPage() {
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <div className="mt-3 grid gap-3 rounded-md border bg-muted/40 p-3 md:grid-cols-3">
-                  <p className="text-[13px] text-muted-foreground md:col-span-3">
-                    Optional. With a key, Offramp measures your current closed model on the same test cases, so savings are real numbers. Without one, candidates are compared against gold labels or an open reference model, and the report says which.
+                  <p className="text-[13px] text-muted-foreground md:col-span-2">
+                    Optional. The sample app needs no key: its OpenAI and Anthropic models run on a demo key with a spending cap. For your own repository, a key lets Offramp measure your current closed model on the same test cases, so savings are real numbers. Without one, candidates are compared against gold labels or an open reference model, and the report says which.
                   </p>
                   <div className="flex flex-col gap-1.5"><Label htmlFor="k-openai">OpenAI key</Label><Input id="k-openai" type="password" value={openai} onChange={(e) => setOpenai(e.target.value)} placeholder="sk-…" autoComplete="off" /></div>
                   <div className="flex flex-col gap-1.5"><Label htmlFor="k-anthropic">Anthropic key</Label><Input id="k-anthropic" type="password" value={anthropic} onChange={(e) => setAnthropic(e.target.value)} placeholder="sk-ant-…" autoComplete="off" /></div>
-                  <div className="flex flex-col gap-1.5"><Label htmlFor="k-google">Google AI key</Label><Input id="k-google" type="password" value={google} onChange={(e) => setGoogle(e.target.value)} placeholder="AIza…" autoComplete="off" /></div>
                 </div>
               </CollapsibleContent>
             </Collapsible>
