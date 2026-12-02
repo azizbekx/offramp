@@ -1,0 +1,5 @@
+.env
+.env.*
+scripts/ping.mjs
+.next
+node_modules
