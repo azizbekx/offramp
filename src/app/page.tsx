@@ -81,7 +81,7 @@ export default function ConnectPage() {
           <CardHeader>
             <div className="mb-1 grid size-8 place-items-center rounded-md bg-muted text-foreground"><Play className="size-4" /></div>
             <CardTitle>Live audit</CardTitle>
-            <CardDescription>Scans the sample repo and replays every call on open models now. About a minute.</CardDescription>
+            <CardDescription>Scans the sample repo and replays every call on open models now. About two minutes.</CardDescription>
           </CardHeader>
           <CardFooter className="mt-auto border-t-0 bg-transparent">
             <Button variant="outline" onClick={scanSampleLive} disabled={busy} className="w-full">

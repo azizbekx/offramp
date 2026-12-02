@@ -12,11 +12,11 @@ Product teams ship features on one closed model and never find out which of thos
 
 Offramp does that work. Point it at a GitHub repository and it finds every OpenAI, Anthropic and Google call in the code, works out what each call does, and replays it on open models hosted on Nebius Token Factory alongside the original model. For each call it returns a verdict (migrate, migrate with review, or keep closed) with the pass rate, cost per request and latency behind it, then generates the code patch and a fallback config so the call keeps working if a provider cuts off. A team without a repository to connect can paste a single prompt on the "Compare a task" page and get the same side-by-side comparison.
 
-The user is an engineering lead or CTO at a company with model calls in production. They hit this problem every time the bill arrives, a model is deprecated or a new open model is released. Would they pay: the audit shows the saving in dollars per call, so the price can be a share of that measured saving.
+The user is an engineering lead or CTO at a company with model calls in production. They hit this problem every time the bill arrives, a model is deprecated or a new open model is released. Would they pay: the audit shows the saving in dollars per call, so the price can be a share of that measured saving, paid out of the bill it reduces. In the sample audit the five measured calls cost $544 a month at 100,000 requests each, and $33 once the four that passed are moved (94% lower). At 10 million requests per call the same saving is about $51,000 a month.
 
-Why this can be a company: the audit is a one-off, but the need is not. Open models and prices keep changing, so the recurring product is re-running the customer's own test suite on every new release and keeping a tested fallback wired in for every call.
+Why this can be a company: the audit is a one-off, but the need is not. Open models and prices keep changing, so the recurring product is re-running the customer's own test suite on every new release and keeping a tested fallback wired in for every call. The spend it addresses is large and concentrated: Menlo Ventures (November 2026) puts enterprise AI spend at $177 billion, with OpenAI and Anthropic holding 86% of LLM API spend.
 
-Try it in 60 seconds: open the link and click "Open sample audit" (seven calls, each with a verdict measured against the closed model it uses today). Click "Refund request extraction" and its Cases tab to see every answer side by side. Then open "Migration plan" and press "Generate patch". To watch a full audit run now, click "Scan sample repo live" (about a minute).
+Try it in 60 seconds: open the link and click "Open sample audit" (seven calls, each with a verdict measured against the closed model it uses today). Click "Refund request extraction" and its Cases tab to see every answer side by side. Then open "Migration plan" and press "Generate patch". To watch a full audit run now, click "Scan sample repo live" (about two minutes). The live scan does not run the closed originals (it has no provider keys), so it shows no cost comparison; a call can get a different verdict there than in the precomputed audit, which did measure them.
 
 ## Models and Token Factory use
 
@@ -30,7 +30,7 @@ The code review page (see "Next step" below) reuses three of these as reviewers 
 
 Closed models (OpenAI gpt-6.2-sol and gpt-6-luna, Anthropic claude-sonnet-5-5 and claude-haiku-5-5) are used for one thing only: as the baseline being measured, called with the customer's own key. They never produce output for the product.
 
-Architecture and reliability: the browser runs the audit as many short requests (at most four at a time), so no request outlives a serverless time limit and a full audit of the sample app finishes in about a minute. Requests retry on rate limits and server errors. If the code-reading model fails, the scan falls back to static analysis alone and says so. Nothing is stored on the server: no repository code, no keys, no results.
+Architecture and reliability: the browser runs the audit as many short requests (at most four at a time), so no request outlives a serverless time limit and a full audit of the sample app finishes in about two minutes. Requests retry on rate limits and server errors. If the code-reading model fails, the scan falls back to static analysis alone and says so. Nothing is stored on the server: no repository code, no keys, no results.
 
 ## Measurable model advantage
 
@@ -68,6 +68,7 @@ Limits of this measurement:
 - The test cases were written for the sample app, not taken from production traffic.
 - Open models ran with reasoning switched off; the closed models ran at their defaults.
 - The support-reply call uses a Google model and no Google key was available, so it was compared with an open reference model only, and the report says so.
+- Without a closed-model key or known answers, the target is a large open model's answer and structured output is matched field by field. That is strict: on a public repository scanned this way (babyagi, 8 calls), 7 came back "keep closed" and 1 "migrate with review". Add the provider key for a comparison with the original.
 
 Proof: https://offramp-nu.vercel.app/demo/audit.json holds every input, output, score, latency and cost. The same data is browsable under "Open sample audit".
 
@@ -97,13 +98,22 @@ Proof: https://offramp-nu.vercel.app/demo/review-check.json holds the raw output
 
 ## Responsible design
 
-- "Keep closed" is a real verdict. In the sample audit 2 of 7 calls stay on the closed model: one because the matching open model costs more than the original, one because it uses tool calling that this version cannot replay.
-- Free-text answers never get an automatic "migrate". Two judges from different families must both agree, and the verdict is still "review a sample before switching".
+Nothing is stored on the server: the repository is fetched, scanned in memory and discarded, provider keys and repository tokens are sent once per request and never stored or logged, and results live only in the browser tab. The tool is built to say no and to be checked: "keep closed" is a real verdict (2 of 7 sample calls), free-text answers never get an automatic "migrate", and every patch comes with a fallback config that keeps the closed model as backup and says it must be reviewed before merging.
+
 - No number is shown without a measurement. A saving appears only when the original model was run through its own API; without a key the report says the comparison is against known answers or another open model.
-- Provider keys and repository tokens are sent once per request and never stored or logged. The repository is fetched, scanned in memory and discarded.
 - Calls whose prompts carry personal data (names, emails, order numbers) are flagged, with the hosting region of the recommended model.
-- Every migration patch says it was generated from the scanned snippet and must be reviewed before merging.
 
 ## NVIDIA Nemotron bounty
 
-Nemotron models do three of the product's jobs: Nemotron 3 Ultra reads code and structures every call site and is one of the two judges, Nemotron 3 Super is a replay candidate, and Nemotron 3.5 Lightning is the recommended replacement for three of the five measured calls in the sample audit (97%, 57% and 43% lower cost than the closed original at equal accuracy).
+What Nemotron does: three Nemotron models carry the product.
+
+- **Nemotron 3 Ultra** reads the code around each call and writes a structured description of it (task, prompt, variables, output format, personal data). It also writes test inputs when none exist, rewrites non-OpenAI SDK code for the migration patch, and is one of the two judges for free-text answers.
+- **Nemotron 3.5 Lightning** and **Nemotron 3 Super** are replay candidates. Lightning is the model the tool recommends for three of the five measured calls in the sample audit.
+
+Why it matters: the product's claim is that an open model can replace a closed one at equal accuracy. Lightning is the evidence. It matched the closed original on refund extraction, urgency rating and invoice extraction at 97%, 57% and 43% lower cost and lower latency, and scored 46 of 48 across the four known-answer calls, against 47 of 48 for the closed originals.
+
+How we get the most out of it:
+
+- **Each size does the job it is suited to.** Ultra, the largest, does the work that needs understanding of code and judgement. Lightning does the high-volume replay, where cost and latency decide the verdict.
+- **Reasoning is switched per job.** Replay, judging and code description run with reasoning off (`chat_template_kwargs.enable_thinking=false`), which is how an extraction or classification call runs in production. On one test classification call this took Lightning from 5.2 s to 0.4 s with the same answer, and Ultra describes a call site in about 5 seconds. If the endpoint rejects the flag, the request is retried without it.
+- **Ultra is never the only safeguard.** Its judge verdict counts only when MiniMax M3, from a different family, agrees. If its code description fails, the scan falls back to static analysis and says so.
