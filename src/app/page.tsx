@@ -61,6 +61,7 @@ export default function ConnectPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Connect a codebase</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">Find every closed-model call, replay it on open models, and get a patch for the ones that pass.</p>
+        <p className="mt-2 text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Quick tour:</span> open the sample audit, click a call and its Cases tab to see closed and open answers side by side, then generate its patch under Migration plan.</p>
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
@@ -80,7 +81,7 @@ export default function ConnectPage() {
           <CardHeader>
             <div className="mb-1 grid size-8 place-items-center rounded-md bg-muted text-foreground"><Play className="size-4" /></div>
             <CardTitle>Live audit</CardTitle>
-            <CardDescription>Scans the sample repo and replays every call on open models now. A few minutes.</CardDescription>
+            <CardDescription>Scans the sample repo and replays every call on open models now. About a minute.</CardDescription>
           </CardHeader>
           <CardFooter className="mt-auto border-t-0 bg-transparent">
             <Button variant="outline" onClick={scanSampleLive} disabled={busy} className="w-full">

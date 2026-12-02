@@ -1,7 +1,7 @@
 # Offramp: submission answers
 
-Live product: https://offramp-nu.vercel.app (no login; click "Open sample audit" or "Scan sample repo live")
-Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance)
+Live product: https://offramp-nu.vercel.app (no login, no install)
+Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance; slide 4 is the 60-second demo path)
 Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json
 
 All numbers below were measured on 2 December 2026 on the bundled sample helpdesk app, 12 test cases per task.
@@ -16,6 +16,8 @@ The user is an engineering lead or CTO at a company with model calls in producti
 
 Why this can be a company: the audit is a one-off, but the need is not. Open models and prices keep changing, so the recurring product is re-running the customer's own test suite on every new release and keeping a tested fallback wired in for every call.
 
+Try it in 60 seconds: open the link and click "Open sample audit" (seven calls, each with a verdict measured against the closed model it uses today). Click "Refund request extraction" and its Cases tab to see every answer side by side. Then open "Migration plan" and press "Generate patch". To watch a full audit run now, click "Scan sample repo live" (about a minute).
+
 ## Models and Token Factory use
 
 Every model that produces output runs on Nebius Token Factory. Seven open models, three jobs:
@@ -25,6 +27,8 @@ Every model that produces output runs on Nebius Token Factory. Seven open models
 - **Two judges** for free-text answers: NVIDIA Nemotron 3 Ultra and MiniMax M3. They come from different model families, neither is a replay candidate (so no model grades its own answer), and a pass requires both to agree, because a single model judge is unreliable.
 
 Closed models (OpenAI gpt-6.2-sol and gpt-6-luna, Anthropic claude-sonnet-5-5 and claude-haiku-5-5) are used for one thing only: as the baseline being measured, called with the customer's own key. They never produce output for the product.
+
+Architecture and reliability: the browser runs the audit as many short requests (at most four at a time), so no request outlives a serverless time limit and a full audit of the sample app finishes in about a minute. Requests retry on rate limits and server errors. If the code-reading model fails, the scan falls back to static analysis alone and says so. Nothing is stored on the server: no repository code, no keys, no results.
 
 ## Measurable model advantage
 

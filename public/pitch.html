@@ -71,7 +71,17 @@
       <div class="card"><div class="n">02 REPLAY</div><h3>Run it both ways</h3><p>The same inputs go to your current model and to five open models. Answers are scored against known answers, or by two judge models from different families for free text.</p></div>
       <div class="card"><div class="n">03 DECIDE</div><h3>Verdict, patch, fallback</h3><p>Per call: migrate, migrate with review, or keep closed, with pass rate, cost and latency. Then a code patch and a fallback config for when a provider cuts you off.</p></div>
     </div>
+  </section>
+  <section class="slide">
+    <div class="kicker">Demo</div>
+    <h2>See it yourself in 60 seconds.</h2>
+    <div class="cols">
+      <div class="card"><div class="n">01 OPEN</div><h3>Open sample audit</h3><p>Seven closed-model calls found in a helpdesk app. Each has a verdict measured against the model it uses today: 3 migrate, 2 migrate with review, 2 keep closed.</p></div>
+      <div class="card"><div class="n">02 LOOK</div><h3>Click a call, then Cases</h3><p>Try "Refund request extraction". Every test input shows the expected answer and what each open model returned, with pass or fail, latency and cost.</p></div>
+      <div class="card"><div class="n">03 PATCH</div><h3>Migration plan</h3><p>Press "Generate patch" on a call. You get the code change that points it at Token Factory, plus a fallback config that keeps the closed model as backup.</p></div>
+    </div>
     <a class="btn" href="/" target="_blank" rel="noopener">Open the live product</a>
+    <p class="note">To watch it run now: "Scan sample repo live" audits the same app in about a minute (312 requests on Token Factory). "Compare a task" tests one prompt against your own closed model with your key.</p>
   </section>
 
   <section class="slide">
