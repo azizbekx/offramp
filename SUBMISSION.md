@@ -1,6 +1,7 @@
 # Offramp: submission answers
 
 Live product: https://offramp-nu.vercel.app (no login, no install)
+Pitch video: https://offramp-nu.vercel.app/pitch.mp4 (89 seconds, narrated, with captions)
 Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance; slide 4 is an animated walkthrough of the product; a static copy is at /pitch-static.html)
 Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json (audit) and https://offramp-nu.vercel.app/demo/review-check.json (code review)
 

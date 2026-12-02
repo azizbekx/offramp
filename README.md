@@ -3,6 +3,7 @@
 Offramp finds the closed-model calls in a codebase, replays each one on open models hosted on [Nebius Token Factory](https://tokenfactory.nebius.com), and tells you which calls to migrate, which to keep, and what the patch looks like. Every verdict comes with the measured pass rate, cost and latency behind it.
 
 - Live product: https://offramp-nu.vercel.app (no login)
+- Pitch video (89 seconds): https://offramp-nu.vercel.app/pitch.mp4
 - Pitch slides: https://offramp-nu.vercel.app/pitch.html
 - Submission answers and full results: [SUBMISSION.md](SUBMISSION.md)
 
