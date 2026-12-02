@@ -1,24 +1,30 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, X, Scale } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowLeft, Check, ChevronRight, X, Minus } from "lucide-react";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CallSiteReport, CaseScore, ModelOutput, ModelResult } from "@/lib/types";
-import { Code } from "@/components/common";
+import { Code, SectionLabel } from "@/components/common";
 import { SensitivityFlag, VerdictBadge } from "@/components/verdict-badge";
-import { DASH, fmtMs, fmtPct, fmtUsd, fmtX, modelName, orDash } from "@/components/format";
+import { closedCostMeasured, closedRefMeasured, DASH, fmtMs, fmtPct, fmtUsd, fmtX, modelName, orDash } from "@/components/format";
 import { cn } from "@/lib/utils";
 
-function referenceText(c: CallSiteReport, sample: boolean): { title: string; body: string } {
+const num = "text-right font-mono text-[13px] tabular-nums";
+
+/** placeholder = the report is hand-written mock data (origin "mock"), so nothing in it was measured. */
+function referenceText(c: CallSiteReport, placeholder: boolean): { title: string; body: string } {
   const r = c.reference;
   if (!r) return { title: "Unknown reference", body: "" };
-  if (!c.results?.length && !c.cases?.length) return { title: "Not measured", body: c.recommendation?.reason ?? "This call site was not replayed." };
+  if (!c.results?.length && !c.cases?.length) return { title: "Not measured", body: "This call site was not replayed, so there is nothing to compare." };
   if (r.kind === "closed") {
-    if (sample) return { title: `Your closed model: ${r.modelId ?? "unknown"} (sample figures, not measured)`, body: "In a live audit Offramp calls your current closed model through its API on the same cases. In this sample report the closed-model figures are illustrative." };
+    if (placeholder) return { title: `Your closed model: ${r.modelId ?? "unknown"} (placeholder figures, not measured)`, body: "In a real audit Offramp calls your current closed model through its API on the same cases. In this placeholder report the closed-model figures are illustrative." };
     return {
       title: `Your closed model: ${r.modelId ?? "unknown"}${r.measured ? " (measured)" : " (not measured)"}`,
-      body: r.measured ? "We called your current closed model through its API on the same cases. Its answers are the target; its cost and latency below are measured." : "The closed model was not measured; no closed-model figures are shown.",
+      body: r.measured ? "We called your current closed model through its API on the same cases. Its answers are the target; its cost and latency are measured." : "The closed model was not measured; no closed-model figures are shown.",
     };
   }
   if (r.kind === "gold") return { title: "Gold labels", body: "Candidates are scored against known-correct answers for these cases. No closed model was called." };
@@ -28,199 +34,314 @@ function referenceText(c: CallSiteReport, sample: boolean): { title: string; bod
   };
 }
 
+function refShort(c: CallSiteReport): string {
+  const r = c.reference;
+  if (!r) return DASH;
+  if (r.kind === "closed") return (r.modelId ?? "Closed model") + (r.measured ? "" : " (not measured)");
+  if (!c.results?.length && !c.cases?.length) return "Not replayed";
+  if (r.kind === "gold") return "Gold labels";
+  return modelName(r.modelId) + " (open ref.)";
+}
+
+function Stat({ label, value, sub, mono = false }: { label: string; value: React.ReactNode; sub?: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3">
+      <SectionLabel>{label}</SectionLabel>
+      <div className={cn("text-base font-semibold tracking-tight break-words", mono && "font-mono tabular-nums")}>{value}</div>
+      {sub ? <div className="truncate text-[13px] text-muted-foreground" title={typeof sub === "string" ? sub : undefined}>{sub}</div> : null}
+    </div>
+  );
+}
+
 export function CallSiteDetail({ c, sample }: { c: CallSiteReport; sample: boolean }) {
+  const placeholder = sample;
   const cs = c.callSite;
   const rec = c.recommendation;
-  const ref = referenceText(c, sample);
+  const ref = referenceText(c, placeholder);
   const results = c.results ?? [];
   const modelIds = results.map((r) => r.modelId);
   const method = c.scores?.[0]?.method;
+  const fallbackId = !rec?.modelId ? rec?.fallbackModelId ?? null : null;
+  const shownId = rec?.modelId ?? fallbackId;
+  const best = shownId ? results.find((r) => r.modelId === shownId) : undefined;
+  const replayed = results.length > 0 || (c.cases?.length ?? 0) > 0;
+  const showSaving = (closedCostMeasured(c) || placeholder) && typeof rec?.costSavingPct === "number" && Number.isFinite(rec.costSavingPct);
+  const showSpeed = (closedRefMeasured(c) || placeholder) && !!fmtX(rec?.speedup);
+  const nGold = c.cases?.filter((x) => x.source === "gold").length ?? 0;
+  const nSyn = c.cases?.filter((x) => x.source === "synthetic").length ?? 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <Link href="/audit" className="inline-flex w-fit items-center gap-1 text-base text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Audit overview</Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{cs.name || cs.file}</h1>
-          <p className="mt-1 font-mono text-base text-muted-foreground">{cs.file}:{cs.line}{cs.endLine ? `–${cs.endLine}` : ""}</p>
-          <p className="mt-3 max-w-3xl text-lg">{cs.purpose}</p>
-          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-base">
-            <span><span className="text-muted-foreground">Provider:</span> {cs.provider} ({cs.sdk})</span>
-            <span><span className="text-muted-foreground">Current model:</span> <span className="font-mono">{orDash(cs.model)}</span></span>
-            <span><span className="text-muted-foreground">Task:</span> {cs.taskType?.replace("_", " ")}</span>
-            <span className="inline-flex items-center gap-1"><span className="text-muted-foreground">Sensitive data:</span> <SensitivityFlag s={cs.sensitivity} /></span>
+    <div className="flex flex-col gap-5">
+      <Link href="/audit" className="inline-flex w-fit items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Audit overview</Link>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight">{cs.name || cs.file}</h1>
+            {rec && <VerdictBadge verdict={rec.verdict} />}
           </div>
-          {cs.sensitivity?.reasons?.length ? <p className="mt-1 text-sm text-muted-foreground">{cs.sensitivity.reasons.join(" · ")}</p> : null}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span className="font-mono text-[13px]">{cs.file}:{cs.line}{cs.endLine && cs.endLine !== cs.line ? `–${cs.endLine}` : ""}</span>
+            <span aria-hidden>·</span><span>{cs.taskType?.replace("_", " ")}</span>
+            <span aria-hidden>·</span><span>{cs.provider} ({cs.sdk})</span>
+            {cs.sensitivity && cs.sensitivity.level !== "none" ? <><span aria-hidden>·</span><SensitivityFlag s={cs.sensitivity} /></> : null}
+          </div>
+          {cs.purpose ? <p className="mt-2 max-w-3xl text-sm">{cs.purpose}</p> : null}
         </div>
-        {rec && <VerdictBadge verdict={rec.verdict} size="lg" />}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="text-xl">Recommendation</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3 text-base">
-            {rec ? (<>
-              <div className="flex flex-wrap items-center gap-3">
-                <VerdictBadge verdict={rec.verdict} />
-                {rec.modelId && <span className="text-lg font-semibold">{modelName(rec.modelId)}</span>}
-              </div>
-              <p>{rec.reason}</p>
-              <div className="flex flex-wrap gap-6">
-                {rec.costSavingPct !== undefined && Number.isFinite(rec.costSavingPct) && (
-                  <div><div className="text-sm text-muted-foreground">Cost saving vs {sample ? "sample" : "measured"} reference</div><div className="text-3xl font-bold tabular-nums">{Math.round(rec.costSavingPct)}%</div></div>
-                )}
-                {rec.speedup !== undefined && fmtX(rec.speedup) && (
-                  <div><div className="text-sm text-muted-foreground">Speed-up (p50)</div><div className="text-3xl font-bold tabular-nums">{fmtX(rec.speedup)}</div></div>
-                )}
-              </div>
-            </>) : <p className="text-muted-foreground">No recommendation yet.</p>}
-          </CardContent>
-        </Card>
-        <Card className="border-blue-200 bg-blue-50/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl"><Scale className="size-5" /> Compared against</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-base">
-            <p className="text-lg font-semibold">{ref.title}</p>
-            <p>{ref.body}</p>
-            <p className="text-sm text-muted-foreground">
-              {c.cases?.length ?? 0} test cases ({c.cases?.filter((x) => x.source === "gold").length ?? 0} gold, {c.cases?.filter((x) => x.source === "synthetic").length ?? 0} synthetic)
-              {method ? <> · scoring: {method === "exact_label" ? "exact label match" : method === "json_fields" ? "JSON field match" : "two independent judges must both agree"}</> : null}
-              {sample ? " · sample data" : null}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader><CardTitle className="text-xl">Results per model</CardTitle></CardHeader>
-        <CardContent><ResultsTable c={c} /></CardContent>
+      <Card className="gap-0 py-0 shadow-none">
+        <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-3">
+          <Stat label={fallbackId ? "Tested fallback" : "Recommended model"} value={shownId ? modelName(shownId) : <span className="text-muted-foreground">None</span>} sub={fallbackId ? "stay on the closed model; switch only if cut off" : rec?.modelId ?? "stay on closed model"} />
+          <Stat label="Compared against" value={refShort(c)} sub={replayed ? `${c.cases?.length ?? 0} cases · ${nGold} gold, ${nSyn} synthetic` : "no test cases were run"} />
+          <Stat label="Pass rate" mono value={orDash(fmtPct(best?.passRate))} sub={method ? (method === "exact_label" ? "exact label match" : method === "json_fields" ? "JSON field match" : "two judges agree") : undefined} />
+          <Stat label="Cost / 1,000" mono value={orDash(fmtUsd(best?.costPer1kUsd))} sub={showSaving ? `${Math.round(rec!.costSavingPct!)}% cheaper${placeholder ? " (placeholder)" : " than measured closed"}` : "on Token Factory"} />
+          <Stat label="Latency p50" mono value={orDash(fmtMs(best?.p50LatencyMs))} sub={showSpeed ? `${fmtX(rec!.speedup)} faster${placeholder ? " (placeholder)" : " than closed"}` : best ? `p95 ${orDash(fmtMs(best.p95LatencyMs))}` : undefined} />
+          <Stat label="Errors" mono value={best && Number.isFinite(best.errors) ? <>{best.errors}<span className="text-muted-foreground">{Number.isFinite(best.n) ? ` / ${best.n}` : ""}</span></> : DASH} sub="failed requests" />
+        </div>
+        {rec?.reason ? <div className="border-t bg-muted/40 px-4 py-2.5 text-sm"><span className="font-medium">Why: </span>{rec.reason}</div> : null}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="text-xl">Source</CardTitle><CardDescription className="font-mono">{cs.file}:{cs.line}</CardDescription></CardHeader>
-          <CardContent><Code className="max-h-[420px]">{cs.snippet || "(no snippet)"}</Code></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-xl">Prompt</CardTitle><CardDescription>Extracted from the code{cs.inputVariables?.length ? <> · variables: <span className="font-mono">{cs.inputVariables.join(", ")}</span></> : null}</CardDescription></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div><div className="mb-1 text-sm font-medium text-muted-foreground">System</div><Code className="whitespace-pre-wrap">{cs.systemPrompt ?? "(none or dynamic)"}</Code></div>
-            <div><div className="mb-1 text-sm font-medium text-muted-foreground">User template</div><Code className="whitespace-pre-wrap">{cs.userPromptTemplate ?? "(none or dynamic)"}</Code></div>
-            {cs.labels?.length ? <p className="text-sm"><span className="text-muted-foreground">Labels:</span> <span className="font-mono">{cs.labels.join(", ")}</span></p> : null}
-            {cs.jsonFields?.length ? <p className="text-sm"><span className="text-muted-foreground">JSON fields:</span> <span className="font-mono">{cs.jsonFields.join(", ")}</span></p> : null}
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs defaultValue="results">
+        <TabsList variant="line" className="h-9 border-b w-full justify-start rounded-none">
+          <TabsTrigger value="results" className="flex-none px-3">Results</TabsTrigger>
+          <TabsTrigger value="cases" className="flex-none px-3">Cases <Badge variant="secondary" className="h-5 rounded px-1.5 text-[13px] tabular-nums">{c.cases?.length ?? 0}</Badge></TabsTrigger>
+          <TabsTrigger value="source" className="flex-none px-3">Source &amp; prompt</TabsTrigger>
+        </TabsList>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Case by case</CardTitle>
-          <CardDescription>Every input, the target answer and each model&apos;s actual output.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">
-          {(c.cases ?? []).map((k, i) => <CaseBlock key={k.id} c={c} caseIdx={i} modelIds={modelIds} />)}
-          {!c.cases?.length && <p className="text-muted-foreground">No cases.</p>}
-        </CardContent>
-      </Card>
+        <TabsContent value="results" className="flex flex-col gap-4 pt-3">
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle>Results per model</CardTitle>
+              <CardDescription>{ref.title}. {ref.body}{placeholder ? " Placeholder data." : ""}</CardDescription>
+            </CardHeader>
+            <CardContent className="px-0">{results.length ? <ResultsTable c={c} /> : <p className="px-4 pb-2 text-muted-foreground">No candidate was measured on this call site.</p>}</CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="cases" className="pt-3">
+          <Card className="gap-0 pb-0 shadow-none">
+            <CardHeader className="border-b">
+              <CardTitle>Case by case</CardTitle>
+              <CardDescription>One row per test case. Expand a row for the full outputs and the judges&apos; reasons.</CardDescription>
+            </CardHeader>
+            <CardContent className="px-0">
+              {c.cases?.length ? <CasesTable c={c} modelIds={modelIds} /> : <p className="p-4 text-muted-foreground">No cases.</p>}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="source" className="pt-3">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="shadow-none">
+              <CardHeader><CardTitle>Source</CardTitle><CardDescription className="font-mono text-[13px]">{cs.file}:{cs.line}</CardDescription></CardHeader>
+              <CardContent><Code className="max-h-[480px]">{cs.snippet || "(no snippet)"}</Code></CardContent>
+            </Card>
+            <Card className="shadow-none">
+              <CardHeader><CardTitle>Prompt</CardTitle><CardDescription>Extracted from the code{cs.inputVariables?.length ? <> · variables: <span className="font-mono text-[13px]">{cs.inputVariables.join(", ")}</span></> : null}</CardDescription></CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div><SectionLabel className="mb-1">System</SectionLabel><Code className="whitespace-pre-wrap">{cs.systemPrompt ?? "(none or dynamic)"}</Code></div>
+                <div><SectionLabel className="mb-1">User template</SectionLabel><Code className="whitespace-pre-wrap">{cs.userPromptTemplate ?? "(none or dynamic)"}</Code></div>
+                {cs.labels?.length ? <p className="text-sm"><span className="text-muted-foreground">Labels:</span> <span className="font-mono text-[13px]">{cs.labels.join(", ")}</span></p> : null}
+                {cs.jsonFields?.length ? <p className="text-sm"><span className="text-muted-foreground">JSON fields:</span> <span className="font-mono text-[13px]">{cs.jsonFields.join(", ")}</span></p> : null}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
 function ResultsTable({ c }: { c: CallSiteReport }) {
   const rows: { r: ModelResult; label: string; isRef: boolean }[] = (c.results ?? []).map((r) => ({ r, label: modelName(r.modelId), isRef: false }));
-  if (c.reference?.result && c.reference.measured) rows.unshift({ r: c.reference.result, label: (c.reference.modelId ?? "Reference") + " (reference)", isRef: true });
+  if (c.reference?.result && c.reference.measured) rows.unshift({ r: c.reference.result, label: (c.reference.modelId ?? "Reference"), isRef: true });
+  const refCostHidden = c.reference?.kind === "closed" && !closedCostMeasured(c);
   const two = (c.results ?? []).some((r) => r.judgeAgreement !== undefined);
   const recId = c.recommendation?.modelId;
+  const fbId = !recId ? c.recommendation?.fallbackModelId : undefined;
+  const refUnscored = (c.reference as { qualityMeasured?: boolean } | undefined)?.qualityMeasured === false || c.reference?.result?.n === 0;
+  const th = "text-[13px] text-muted-foreground";
   return (
-    <Table className="text-base">
+    <Table>
       <TableHeader>
-        <TableRow>
-          <TableHead>Model</TableHead>
-          <TableHead className="text-right">Pass rate</TableHead>
-          <TableHead className="text-right">Mean score</TableHead>
-          <TableHead className="text-right">p50</TableHead>
-          <TableHead className="text-right">p95</TableHead>
-          <TableHead className="text-right">Cost / 1,000</TableHead>
-          <TableHead className="text-right">Errors</TableHead>
-          {two && <TableHead className="text-right">Judge agreement</TableHead>}
+        <TableRow className="hover:bg-transparent">
+          <TableHead className={cn(th, "pl-4")}>Model</TableHead>
+          <TableHead className={cn(th, "text-right")}>Pass rate</TableHead>
+          <TableHead className={cn(th, "text-right")}>Mean score</TableHead>
+          <TableHead className={cn(th, "text-right")}>p50</TableHead>
+          <TableHead className={cn(th, "text-right")}>p95</TableHead>
+          <TableHead className={cn(th, "text-right")}>Cost / 1,000</TableHead>
+          <TableHead className={cn(th, "text-right", !two && "pr-4")}>Errors</TableHead>
+          {two && <TableHead className={cn(th, "pr-4 text-right")}>Judge agreement</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ r, label, isRef }) => (
-          <TableRow key={(isRef ? "ref:" : "") + r.modelId} className={cn(isRef && "bg-orange-50/60", !isRef && r.modelId === recId && "bg-emerald-50/70 font-semibold")}>
-            <TableCell>{label}{!isRef && r.modelId === recId ? <span className="ml-2 text-sm font-medium text-emerald-800">recommended</span> : null}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{orDash(fmtPct(r.passRate))}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{Number.isFinite(r.meanScore) ? r.meanScore.toFixed(2) : DASH}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{orDash(fmtMs(r.p50LatencyMs))}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{orDash(fmtMs(r.p95LatencyMs))}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{orDash(fmtUsd(r.costPer1kUsd))}</TableCell>
-            <TableCell className={cn("text-right font-mono tabular-nums", r.errors > 0 && "text-red-700")}>{Number.isFinite(r.errors) ? r.errors : DASH}{Number.isFinite(r.n) ? <span className="text-muted-foreground"> / {r.n}</span> : null}</TableCell>
-            {two && <TableCell className="text-right font-mono tabular-nums">{orDash(fmtPct(r.judgeAgreement))}</TableCell>}
-          </TableRow>
-        ))}
+        {rows.map(({ r, label, isRef }) => {
+          const isRec = !isRef && r.modelId === recId;
+          const isFb = !isRef && !!fbId && r.modelId === fbId;
+          const target = isRef && refUnscored;
+          return (
+            <TableRow key={(isRef ? "ref:" : "") + r.modelId} className={cn(isRec && "bg-primary/5 hover:bg-primary/10")}>
+              <TableCell className="pl-4">
+                <div className="flex items-center gap-2">
+                  <span className={cn(isRec && "font-medium")}>{label}</span>
+                  {isRec ? <Badge className="h-5 rounded px-1.5 text-[13px]">Recommended</Badge> : null}
+                  {isFb ? <Badge variant="secondary" className="h-5 rounded px-1.5 text-[13px]">Tested fallback</Badge> : null}
+                  {isRef ? <Badge variant="outline" className="h-5 rounded px-1.5 text-[13px] text-muted-foreground">Reference</Badge> : null}
+                </div>
+              </TableCell>
+              <TableCell className={num}>{target ? <span className="font-sans text-muted-foreground">target</span> : orDash(fmtPct(r.passRate))}</TableCell>
+              <TableCell className={num}>{target ? DASH : Number.isFinite(r.meanScore) ? r.meanScore.toFixed(2) : DASH}</TableCell>
+              <TableCell className={num}>{orDash(fmtMs(r.p50LatencyMs))}</TableCell>
+              <TableCell className={num}>{orDash(fmtMs(r.p95LatencyMs))}</TableCell>
+              <TableCell className={num}>{isRef && refCostHidden ? DASH : orDash(fmtUsd(r.costPer1kUsd))}</TableCell>
+              <TableCell className={cn(num, !two && "pr-4", r.errors > 0 && "text-red-700")}>{Number.isFinite(r.errors) ? r.errors : DASH}{Number.isFinite(r.n) ? <span className="text-muted-foreground"> / {target ? (c.cases?.length ?? r.n) : r.n}</span> : null}</TableCell>
+              {two && <TableCell className={cn(num, "pr-4")}>{orDash(fmtPct(r.judgeAgreement))}</TableCell>}
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );
 }
 
-function CaseBlock({ c, caseIdx, modelIds }: { c: CallSiteReport; caseIdx: number; modelIds: string[] }) {
-  const k = c.cases[caseIdx];
+function shortModel(id: string): string {
+  const n = modelName(id);
+  if (/Lightning/i.test(n)) return "Lightning";
+  if (/Nemotron-3-Super/i.test(n)) return "N3 Super";
+  if (/Nemotron-3-Ultra/i.test(n)) return "N3 Ultra";
+  if (/^Qwen3-30B/i.test(n)) return "Qwen3 30B";
+  if (/^DeepSeek V4\.1 Flash/i.test(n)) return "DS Flash";
+  if (/^gpt-oss/i.test(n)) return "gpt-oss";
+  return n.length > 10 ? n.slice(0, 9) + "…" : n;
+}
+
+function firstLine(s: string | undefined): string {
+  return (s ?? "").replace(/\s+/g, " ").trim();
+}
+
+function caseTarget(c: CallSiteReport, k: CallSiteReport["cases"][number]): { label: string; text: string } {
   const refOut: ModelOutput | undefined = c.referenceOutputs?.find((o) => o.caseId === k.id);
-  const target = k.gold !== undefined && k.gold !== null && k.gold !== ""
-    ? { label: "Gold answer", text: k.gold }
-    : refOut ? { label: `Reference output (${c.reference?.kind === "open_reference" ? "open reference " : ""}${modelName(refOut.modelId)})`, text: refOut.error ? "(reference failed: " + refOut.error + ")" : refOut.output }
-    : { label: "Target", text: DASH };
+  if (k.gold !== undefined && k.gold !== null && k.gold !== "") return { label: "Gold answer", text: k.gold };
+  if (refOut) return { label: `Reference output (${c.reference?.kind === "open_reference" ? "open reference " : ""}${modelName(refOut.modelId)})`, text: refOut.error ? "(reference failed: " + refOut.error + ")" : refOut.output };
+  return { label: "Target", text: DASH };
+}
+
+function Mark({ sc }: { sc: CaseScore | undefined }) {
+  if (!sc) return <Minus className="mx-auto size-4 text-muted-foreground" aria-label="not scored" />;
+  return sc.pass
+    ? <Check className="mx-auto size-4 text-emerald-600" aria-label="pass" />
+    : <X className="mx-auto size-4 text-red-600" aria-label="fail" />;
+}
+
+function CasesTable({ c, modelIds }: { c: CallSiteReport; modelIds: string[] }) {
+  const [open, setOpen] = React.useState<Record<string, boolean>>({});
+  const th = "text-[13px] text-muted-foreground";
   return (
-    <div className="rounded-xl border">
-      <div className="grid gap-4 border-b bg-muted/40 p-4 md:grid-cols-2">
+    <Table className="table-fixed">
+      <colgroup>
+        <col className="w-[44px]" />
+        <col />
+        <col className="w-[26%]" />
+        {modelIds.map((m) => <col key={m} className="w-[80px]" />)}
+      </colgroup>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className={cn(th, "pl-4")}>#</TableHead>
+          <TableHead className={th}>Input</TableHead>
+          <TableHead className={th}>Target</TableHead>
+          {modelIds.map((m) => (
+            <TableHead key={m} className={cn(th, "px-1 text-center")}>
+              <Tooltip>
+                <TooltipTrigger render={<span />} className="block truncate">{shortModel(m)}</TooltipTrigger>
+                <TooltipContent className="text-[13px]">{modelName(m)}</TooltipContent>
+              </Tooltip>
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {(c.cases ?? []).map((k, i) => {
+          const target = caseTarget(c, k);
+          const isOpen = !!open[k.id];
+          const inputText = Object.values(k.input ?? {}).map(firstLine).join(" · ");
+          return (
+            <React.Fragment key={k.id}>
+              <TableRow className="cursor-pointer" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [k.id]: !o[k.id] }))}>
+                <TableCell className="pl-4">
+                  <button type="button" data-case-toggle aria-label={isOpen ? "Collapse case" : "Expand case"} className="inline-flex items-center gap-0.5 font-mono text-[13px] text-muted-foreground" onClick={(e) => { e.stopPropagation(); setOpen((o) => ({ ...o, [k.id]: !o[k.id] })); }}>
+                    <ChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} />{i + 1}
+                  </button>
+                </TableCell>
+                <TableCell className="truncate">
+                  {k.source === "gold" ? <Badge variant="outline" className="mr-1.5 h-5 rounded px-1.5 text-[13px] text-muted-foreground">gold</Badge> : null}
+                  {inputText || DASH}
+                </TableCell>
+                <TableCell className="truncate font-mono text-[13px]">{firstLine(target.text) || DASH}</TableCell>
+                {modelIds.map((m) => <TableCell key={m} className="px-1 text-center"><Mark sc={c.scores?.find((x) => x.caseId === k.id && x.modelId === m)} /></TableCell>)}
+              </TableRow>
+              {isOpen && (
+                <TableRow className="bg-muted/30 hover:bg-muted/30">
+                  <TableCell colSpan={3 + modelIds.length} className="px-4 py-3 whitespace-normal">
+                    <CaseDetail c={c} k={k} target={target} modelIds={modelIds} />
+                  </TableCell>
+                </TableRow>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+function CaseDetail({ c, k, target, modelIds }: { c: CallSiteReport; k: CallSiteReport["cases"][number]; target: { label: string; text: string }; modelIds: string[] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
         <div>
-          <div className="mb-1 text-sm font-medium text-muted-foreground">Case {caseIdx + 1} input{k.source === "synthetic" ? " (synthetic)" : " (gold)"}</div>
-          <div className="flex flex-col gap-1 text-sm">
+          <SectionLabel className="mb-1">Input {k.source === "synthetic" ? "(synthetic)" : "(gold)"}</SectionLabel>
+          <div className="flex flex-col gap-1 rounded-md border bg-background p-2.5 text-sm">
             {Object.entries(k.input ?? {}).map(([key, val]) => (
-              <div key={key}><span className="font-mono text-muted-foreground">{key}:</span> <span className="whitespace-pre-wrap">{val}</span></div>
+              <div key={key}><span className="font-mono text-[13px] text-muted-foreground">{key}:</span> <span className="whitespace-pre-wrap">{val}</span></div>
             ))}
           </div>
         </div>
         <div>
-          <div className="mb-1 text-sm font-medium text-muted-foreground">{target.label}</div>
-          <div className="font-mono text-sm whitespace-pre-wrap">{target.text}</div>
+          <SectionLabel className="mb-1">{target.label}</SectionLabel>
+          <div className="rounded-md border bg-background p-2.5 font-mono text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere]">{target.text}</div>
         </div>
       </div>
-      <Table>
-        <TableBody>
-          {modelIds.map((mid) => {
-            const out = c.outputs?.find((o) => o.caseId === k.id && o.modelId === mid);
-            const sc: CaseScore | undefined = c.scores?.find((x) => x.caseId === k.id && x.modelId === mid);
-            return (
-              <TableRow key={mid} className="align-top">
-                <TableCell className="w-48 font-medium">{modelName(mid)}</TableCell>
-                <TableCell className="w-24">
-                  {sc ? (sc.pass
-                    ? <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><Check className="size-4" /> Pass</span>
-                    : <span className="inline-flex items-center gap-1 font-semibold text-red-700"><X className="size-4" /> Fail</span>) : DASH}
-                </TableCell>
-                <TableCell className="max-w-xl">
-                  {out?.error ? <span className="font-mono text-sm text-red-700">Error: {out.error}</span>
-                    : <div className="font-mono text-sm break-words whitespace-pre-wrap">{out?.output || DASH}</div>}
-                  {sc?.detail ? <div className="mt-1 text-xs text-muted-foreground">{sc.detail}{Number.isFinite(sc.score) ? ` · score ${sc.score.toFixed(2)}` : ""}</div> : null}
-                  {sc?.judgeVotes?.length ? (
-                    <div className="mt-2 flex flex-col gap-1">
-                      {sc.judgeVotes.map((v, i) => (
-                        <div key={i} className="text-xs">
-                          <span className={cn("font-semibold", v.equivalent ? "text-emerald-700" : "text-red-700")}>{v.equivalent ? "✓ equivalent" : "✗ not equivalent"}</span>
-                          <span className="text-muted-foreground"> · {modelName(v.judgeModel)}:</span> {v.reason}
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </TableCell>
-                <TableCell className="w-28 text-right font-mono text-sm text-muted-foreground">{out && !out.error ? orDash(fmtMs(out.latencyMs)) : ""}</TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <div className="flex flex-col divide-y rounded-md border bg-background">
+        {modelIds.map((mid) => {
+          const out = c.outputs?.find((o) => o.caseId === k.id && o.modelId === mid);
+          const sc: CaseScore | undefined = c.scores?.find((x) => x.caseId === k.id && x.modelId === mid);
+          return (
+            <div key={mid} className="grid grid-cols-[180px_1fr_auto] gap-3 p-2.5">
+              <div className="flex items-start gap-1.5 text-sm font-medium">
+                {sc ? (sc.pass ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="pass" /> : <X className="mt-0.5 size-4 shrink-0 text-red-600" aria-label="fail" />) : <Minus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 break-words">{modelName(mid)}</span>
+              </div>
+              <div className="min-w-0">
+                {out?.error ? <span className="font-mono text-[13px] text-red-700">Error: {out.error}</span>
+                  : <div className="font-mono text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere]">{out?.output || DASH}</div>}
+                {sc?.detail ? <div className="mt-1 text-[13px] text-muted-foreground">{sc.detail}{Number.isFinite(sc.score) ? ` · score ${sc.score.toFixed(2)}` : ""}</div> : null}
+                {sc?.judgeVotes?.length ? (
+                  <div className="mt-1.5 flex flex-col gap-0.5">
+                    {sc.judgeVotes.map((v, i) => (
+                      <div key={i} className="text-[13px]">
+                        <span className={cn("font-medium", v.equivalent ? "text-emerald-700" : "text-red-700")}>{v.equivalent ? "Equivalent" : "Not equivalent"}</span>
+                        <span className="text-muted-foreground"> · {modelName(v.judgeModel)}:</span> {v.reason}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              <div className="font-mono text-[13px] text-muted-foreground tabular-nums">{out && !out.error ? orDash(fmtMs(out.latencyMs)) : ""}</div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

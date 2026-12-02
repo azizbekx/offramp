@@ -23,8 +23,8 @@ export const ROLE_MODELS = {
   scanner: "nvidia/Nemotron-3-Ultra-550b-a55b",
   /** Writes synthetic test inputs for a call site. */
   caseWriter: "nvidia/Nemotron-3-Ultra-550b-a55b",
-  /** Two judges from different model families for free-text equivalence. */
-  judges: ["nvidia/nemotron-3-super-120b-a12b", "deepseek-ai/DeepSeek-V4.1-Flash-1017"] as const,
+  /** Two judges from different model families for free-text equivalence. Neither is a replay candidate, so no model grades its own answer. */
+  judges: ["nvidia/Nemotron-3-Ultra-550b-a55b", "MiniMaxAI/MiniMax-M3"] as const,
   /** Rewrites call-site code for the migration patch. */
   patchWriter: "nvidia/Nemotron-3-Ultra-550b-a55b",
   /** Used as the comparison point only when no closed key and no gold labels exist. Labelled as such in the UI. */

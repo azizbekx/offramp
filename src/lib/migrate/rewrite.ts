@@ -101,7 +101,30 @@ export function rewriteOpenAI(cs: CallSite, target: string): RewriteResult {
     }
     if (replacement !== null) { code = code.slice(0, open + 1) + replacement + code.slice(close); ctorCount++; }
   }
+  // Client built outside the snippet: give this one call its own Token Factory client, so the patch is complete on its own.
+  let localSwap = false;
   if (ctorCount === 0 && manual.length === 0) {
+    const call = /([A-Za-z_][\w.]*)\.chat\.completions\.create\s*\(/.exec(code);
+    const open = call ? call.index + call[0].length - 1 : -1;
+    const close = call ? matchParen(code, open) : -1;
+    if (call && close > 0) {
+      const ls = code.lastIndexOf("\n", call.index - 1) + 1;
+      const indent = lineIndentAt(code, call.index);
+      const ctor = py
+        ? indent + 'nebius = OpenAI(base_url="' + TOKEN_FACTORY_BASE_URL + '", api_key=os.environ["NEBIUS_API_KEY"])\n'
+        : indent + 'const nebius = new OpenAI({ baseURL: "' + TOKEN_FACTORY_BASE_URL + '", apiKey: process.env.NEBIUS_API_KEY });\n';
+      let was: string | null = null;
+      const inner = code.slice(open + 1, close).replace(py ? /(\bmodel\s*=\s*)([^,\n)]+)/ : /(\bmodel\s*:\s*)([^,\n}]+)/, (_m, a: string, b: string) => { was = b.trim(); return a + JSON.stringify(target); });
+      if (was !== null) {
+        code = code.slice(0, ls) + ctor + code.slice(ls, call.index) + "nebius" + code.slice(call.index + call[1].length, open + 1) + inner + code.slice(close);
+        localSwap = true;
+        notes.push("This call now uses its own client (nebius) pointed at Token Factory; the shared client (" + call[1] + ") and every other call that uses it are untouched.");
+        notes.push("The model argument was " + was + (cs.model && was !== JSON.stringify(cs.model) ? " (" + cs.model + ")" : "") + "; it is now the literal \"" + target + "\".");
+        notes.push(py ? "OpenAI and os must be imported in " + cs.file + " (add 'import os' if it is missing)." : "OpenAI must be imported in " + cs.file + " (it is, if the shared client is built there).");
+      }
+    }
+  }
+  if (ctorCount === 0 && manual.length === 0 && !localSwap) {
     manual.push(
       "The OpenAI client is created outside the scanned snippet. Point that client at Token Factory (" +
       (py ? 'base_url="' + TOKEN_FACTORY_BASE_URL + '", api_key=os.environ["NEBIUS_API_KEY"]' : 'baseURL: "' + TOKEN_FACTORY_BASE_URL + '", apiKey: process.env.NEBIUS_API_KEY') +
@@ -110,7 +133,8 @@ export function rewriteOpenAI(cs: CallSite, target: string): RewriteResult {
   }
   const sw = swapModel(code, cs.model, target);
   code = sw.code;
-  if (!cs.model) manual.push("The model is chosen dynamically (no string literal found); set it to \"" + target + "\" where it is defined.");
+  if (localSwap) { /* model already set inside the call */ }
+  else if (!cs.model) manual.push("The model is chosen dynamically (no string literal found); set it to \"" + target + "\" where it is defined.");
   else if (sw.swapped === 0) manual.push("Model literal \"" + cs.model + "\" was not found in the snippet; set the model to \"" + target + "\" where it is defined.");
   if (py && ctorCount > 0 && !/^\s*import\s+os\b|^\s*import\s+[\w., ]*\bos\b|^\s*from\s+os\s+import/m.test(code)) {
     const lines = code.split("\n");
@@ -147,6 +171,7 @@ export async function rewriteWithLLM(cs: CallSite, target: string, deadlineMs = 
     "- Map the system prompt to a {role: system} message; keep the prompts, variables and max tokens; always set max_tokens.",
     "- Convert response access to the OpenAI shape (e.g. .content[0].text or .text -> .choices[0].message.content).",
     "- Replace the old SDK import/client lines inside the snippet with the OpenAI ones. Keep every unrelated line identical, same order, same indentation.",
+    "- If the client is not created inside the snippet, create it on the line directly above the call, at the call's indentation. Do not add import lines.",
     "- Do not add explanations or comments about the change. Return ONLY the full rewritten snippet in one fenced code block.",
     "Target shape:",
     "```\n" + client + "\n```",
@@ -171,6 +196,26 @@ export async function rewriteWithLLM(cs: CallSite, target: string, deadlineMs = 
   if (!code.includes(target) || !code.includes(TOKEN_FACTORY_BASE_URL)) {
     return { code: null, notes: ["The patch writer's rewrite did not contain the target model id and the Token Factory base URL, so it was discarded."] };
   }
+  // Lines added above the snippet's first line would land wherever the snippet happens to start (possibly mid-expression).
+  // Imports become a note; a client constructor moves to the line directly above the call.
+  const hoisted: string[] = [];
+  {
+    const firstOrig = toLines(cs.snippet).find((l) => l.trim());
+    const cl = code.split("\n");
+    const at = firstOrig ? cl.findIndex((l) => l.trim() === firstOrig.trim()) : -1;
+    if (at > 0) {
+      const head = cl.slice(0, at).filter((l) => l.trim());
+      const isImport = (l: string) => /^\s*(import|from)\s/.test(l);
+      const rest = head.filter((l) => !isImport(l));
+      const body = cl.slice(at);
+      const ci = body.findIndex((l) => /\.chat\.completions\.create\s*\(/.test(l));
+      if (!rest.length || ci >= 0) {
+        if (rest.length) { const ind = /^[ \t]*/.exec(body[ci])![0]; body.splice(ci, 0, ...rest.map((l) => ind + l.trim())); }
+        code = body.join("\n");
+        hoisted.push(...head.filter(isImport).map((l) => l.trim()));
+      }
+    }
+  }
   const origLines = toLines(cs.snippet);
   const newLines = code.split("\n");
   const oi = minIndent(origLines), ni = minIndent(newLines);
@@ -179,6 +224,8 @@ export async function rewriteWithLLM(cs: CallSite, target: string, deadlineMs = 
     code = newLines.map((l) => (l.trim() ? pad + l : l)).join("\n");
   }
   const notes: string[] = [];
+  if (hoisted.length) notes.push("Add at the top of " + cs.file + ": " + hoisted.join(" ; "));
+  else if (/\bOpenAI\s*\(/.test(code) && !/import\s+OpenAI|from\s+openai\s+import/.test(code)) notes.push("Add at the top of " + cs.file + ": " + (cs.language === "python" ? "from openai import OpenAI" : 'import OpenAI from "openai";'));
   if (/\bOpenAI\s*\(/.test(code) && !/\b(Anthropic|AsyncAnthropic|GenerativeModel|Client|ChatAnthropic|ChatOpenAI|ChatGoogleGenerativeAI|OpenAI|AzureOpenAI)\s*\(/.test(cs.snippet)) {
     notes.push("The original client and SDK import live outside the scanned snippet; the patch creates an OpenAI client inside it. Remove the old client/import if nothing else uses them.");
   }

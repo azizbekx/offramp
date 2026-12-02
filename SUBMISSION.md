@@ -1,0 +1,79 @@
+# Offramp: submission answers
+
+Live product: https://offramp-nu.vercel.app (no login; click "Open sample audit" or "Scan sample repo live")
+Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance)
+Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json
+
+All numbers below were measured on 2 December 2026 on the bundled sample helpdesk app, 12 test cases per task.
+
+## What did you build, and what problem does it solve?
+
+Product teams ship features on one closed model and never find out which of those calls an open model could handle. The engineering lead owns a bill that grows with every feature, and a single provider that can reprice, deprecate a model or cut access. Checking an alternative today means hand-building a test set for each call and comparing answers by eye. That is slow manual work per call, so it does not get done, and the team stays locked in by default.
+
+Offramp does that work. Point it at a GitHub repository and it finds every OpenAI, Anthropic and Google call in the code, works out what each call does, and replays it on open models hosted on Nebius Token Factory alongside the original model. For each call it returns a verdict (migrate, migrate with review, or keep closed) with the pass rate, cost per request and latency behind it, then generates the code patch and a fallback config so the call keeps working if a provider cuts off. A team without a repository to connect can paste a single prompt on the "Compare a task" page and get the same side-by-side comparison.
+
+The user is an engineering lead or CTO at a company with model calls in production. They hit this problem every time the bill arrives, a model is deprecated or a new open model is released. Would they pay: the audit shows the saving in dollars per call, so the price can be a share of that measured saving.
+
+Why this can be a company: the audit is a one-off, but the need is not. Open models and prices keep changing, so the recurring product is re-running the customer's own test suite on every new release and keeping a tested fallback wired in for every call.
+
+## Models and Token Factory use
+
+Every model that produces output runs on Nebius Token Factory. Seven open models, three jobs:
+
+- **NVIDIA Nemotron 3 Ultra** reads the code around each call and writes down the task, prompt, variables, output format and whether personal data is sent. It also writes test inputs when none exist and rewrites non-OpenAI SDK code for the migration patch.
+- **Replay candidates**: NVIDIA Nemotron 3.5 Lightning, Qwen3 30B Instruct, gpt-oss-120b, NVIDIA Nemotron 3 Super 120B and DeepSeek V4.1 Flash. They form a price ladder from $0.06 to $0.30 per million input tokens, so the tool can pick the cheapest model that clears the quality bar for each call.
+- **Two judges** for free-text answers: NVIDIA Nemotron 3 Ultra and MiniMax M3. They come from different model families, neither is a replay candidate (so no model grades its own answer), and a pass requires both to agree, because a single model judge is unreliable.
+
+Closed models (OpenAI gpt-6.2-sol and gpt-6-luna, Anthropic claude-sonnet-5-5 and claude-haiku-5-5) are used for one thing only: as the baseline being measured, called with the customer's own key. They never produce output for the product.
+
+## Measurable model advantage
+
+Baseline: the closed model each call uses today, run through its own API on the same 12 inputs. Open models ran on Nebius Token Factory.
+
+| Call | Closed original | Open model | Correct (open vs closed) | Cost per 1,000 requests (open vs closed) | Median latency (open vs closed) | Verdict |
+|---|---|---|---|---|---|---|
+| Refund request extraction (JSON) | gpt-6.2-sol | Nemotron 3.5 Lightning | 12/12 vs 12/12 | $0.032 vs $1.107 (97% lower) | 614 ms vs 2,287 ms | Migrate |
+| Customer urgency rating (label) | claude-haiku-5-5 | Nemotron 3.5 Lightning | 11/12 vs 11/12 | $0.013 vs $0.031 (57% lower) | 349 ms vs 569 ms | Migrate |
+| Invoice extraction (JSON) | gpt-6-luna | Nemotron 3.5 Lightning | 12/12 vs 12/12 | $0.045 vs $0.079 (43% lower) | 820 ms vs 1,333 ms | Migrate |
+| Support handoff summary (free text) | claude-sonnet-5-5 | DeepSeek V4.1 Flash | 12/12 judged equivalent by both judges | $0.205 vs $4.190 (95% lower) | 1,659 ms vs 2,630 ms | Migrate with review |
+| Ticket triage (label) | gpt-6-luna | gpt-oss-120b | 12/12 vs 12/12 | $0.077 vs $0.035 (open costs more) | 377 ms vs 967 ms | Keep closed |
+
+Nemotron 3.5 Lightning matched the closed model's accuracy on three of the five calls at 43% to 97% lower cost and lower latency. On ticket triage it scored 11/12 against the original's 12/12, and the open model that does match costs more, so the tool says to stay.
+
+All five replay candidates on the four known-answer calls (48 cases):
+
+| Model | Correct | Mean cost per 1,000 requests | Mean median latency |
+|---|---|---|---|
+| Closed originals (gpt-6.2-sol, gpt-6-luna, claude-haiku-5-5) | 47 / 48 | $0.313 | 1,289 ms |
+| NVIDIA Nemotron 3.5 Lightning | 46 / 48 | $0.027 | 502 ms |
+| Qwen3 30B | 45 / 48 | $0.036 | 506 ms |
+| DeepSeek V4.1 Flash | 48 / 48 | $0.110 | 535 ms |
+| NVIDIA Nemotron 3 Super | 44 / 48 | $0.123 | 613 ms |
+| gpt-oss-120b | 48 / 48 | $0.135 | 759 ms |
+
+Read this second table with care: the closed mean of $0.313 is dominated by one call (gpt-6.2-sol at $1.107). On the other three calls the closed originals are cheap models, and DeepSeek, Nemotron 3 Super and gpt-oss-120b cost more than they do. Only Nemotron 3.5 Lightning and Qwen3 30B are cheaper than the original on all four.
+
+The audit used 610 requests on Token Factory ($0.20) and 60 requests on the closed providers ($0.07).
+
+Control over behaviour: switching reasoning off for replay took Nemotron 3.5 Lightning from 5.2 s to 0.4 s on one test classification call, with the same answer.
+
+Limits of this measurement:
+- 12 cases per call is a small sample.
+- The test cases were written for the sample app, not taken from production traffic.
+- Open models ran with reasoning switched off; the closed models ran at their defaults.
+- The support-reply call uses a Google model and no Google key was available, so it was compared with an open reference model only, and the report says so.
+
+Proof: https://offramp-nu.vercel.app/demo/audit.json holds every input, output, score, latency and cost. The same data is browsable under "Open sample audit".
+
+## Responsible design
+
+- "Keep closed" is a real verdict. In the sample audit 2 of 7 calls stay on the closed model: one because the matching open model costs more than the original, one because it uses tool calling that this version cannot replay.
+- Free-text answers never get an automatic "migrate". Two judges from different families must both agree, and the verdict is still "review a sample before switching".
+- No number is shown without a measurement. A saving appears only when the original model was run through its own API; without a key the report says the comparison is against known answers or another open model.
+- Provider keys and repository tokens are sent once per request and never stored or logged. The repository is fetched, scanned in memory and discarded.
+- Calls whose prompts carry personal data (names, emails, order numbers) are flagged, with the hosting region of the recommended model.
+- Every migration patch says it was generated from the scanned snippet and must be reviewed before merging.
+
+## NVIDIA Nemotron bounty
+
+Nemotron models do three of the product's jobs: Nemotron 3 Ultra reads code and structures every call site and is one of the two judges, Nemotron 3 Super is a replay candidate, and Nemotron 3.5 Lightning is the recommended replacement for three of the five measured calls in the sample audit (97%, 57% and 43% lower cost than the closed original at equal accuracy).

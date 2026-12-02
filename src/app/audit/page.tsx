@@ -1,18 +1,19 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { AlertCircle, ArrowRight, Loader2, RotateCcw } from "lucide-react";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { CallSiteReport } from "@/lib/types";
 import { currentCallSites, loadSampleAudit, useOfframp, type OfframpState } from "@/lib/client/store";
 import { EmptyState, KpiTile, LoadingPage, PageTitle } from "@/components/common";
 import { CallSiteTable } from "@/components/call-site-table";
 import { QualityCostChart } from "@/components/quality-cost-chart";
-import { DASH, fmtUsdLong, repoLabel } from "@/components/format";
+import { closedCostMeasured, DASH, fmtDate, fmtInt, fmtUsdLong, repoLabel } from "@/components/format";
 
 export default function AuditPage() {
   const s = useOfframp();
@@ -22,77 +23,89 @@ export default function AuditPage() {
   if (!s.report && !live && s.status !== "error" && !s.scan) return <EmptyState />;
 
   const t = s.report?.totals;
+  const placeholder = s.report?.origin === "mock";
   // Show a dash, never a 0, until the number has a source.
   const hasVerdicts = !!s.report || !!s.progress;
   const count = (v: CallSiteReport["recommendation"]["verdict"]) => hasVerdicts ? String(sites.filter((c) => c.recommendation?.verdict === v).length) : DASH;
   const scanSites = s.report?.scan?.callSites ?? s.scan?.callSites;
+  const n = (x: number | undefined) => fmtInt(x) ?? DASH;
   const kpi = {
-    found: t ? String(t.callSites) : scanSites ? String(scanSites.length) : DASH,
-    migrate: t ? String(t.migrate) : count("migrate"),
-    review: t ? String(t.migrateWithReview) : count("migrate_with_review"),
-    keep: t ? String(t.keepClosed) : count("keep_closed"),
-    sensitive: t ? String(t.sensitiveCallSites) : scanSites ? String(scanSites.filter((c) => c.sensitivity?.level && c.sensitivity.level !== "none").length) : DASH,
+    found: t ? n(t.callSites) : scanSites ? String(scanSites.length) : DASH,
+    migrate: t ? n(t.migrate) : count("migrate"),
+    review: t ? n(t.migrateWithReview) : count("migrate_with_review"),
+    keep: t ? n(t.keepClosed) : count("keep_closed"),
+    sensitive: t ? n(t.sensitiveCallSites) : scanSites ? String(scanSites.filter((c) => c.sensitivity?.level && c.sensitivity.level !== "none").length) : DASH,
   };
   const unfinished = !s.report && !live && s.status !== "error" && !!s.scan && s.scan.callSites.length > 0;
-  const saving = t?.monthlyCostReferenceUsd !== undefined && t.monthlyCostAfterUsd !== undefined
-    ? t.monthlyCostReferenceUsd - t.monthlyCostAfterUsd : undefined;
+  const costMeasuredSomewhere = sites.some(closedCostMeasured);
+  const saving = costMeasuredSomewhere && typeof t?.monthlyCostReferenceUsd === "number" && typeof t.monthlyCostAfterUsd === "number"
+    && Number.isFinite(t.monthlyCostReferenceUsd - t.monthlyCostAfterUsd) ? t.monthlyCostReferenceUsd - t.monthlyCostAfterUsd : undefined;
+  const repo = repoLabel(s.report?.scan.repo ?? s.scan?.repo) ?? "Repository";
+  const files = s.scan?.filesScanned ?? s.report?.scan?.filesScanned;
+  const date = fmtDate(s.report?.createdAt);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageTitle title="Audit overview"
         sub={<>
-          {repoLabel(s.report?.scan.repo ?? s.scan?.repo) ?? "Repository"}
-          {s.scan ? <> · {s.scan.filesScanned} files scanned</> : null}
-          {s.report?.sample ? <> · <span className="font-semibold text-amber-800">sample data, not a live measurement</span></> : null}
-        </>} />
+          <span className="text-foreground">{repo}</span>
+          {typeof files === "number" && files > 0 ? <> · {files} files scanned</> : null}
+          {date && s.report?.origin !== "live" ? <> · {date}</> : null}
+        </>}
+        right={s.report ? <Link href="/migrate" className={buttonVariants({ size: "sm", className: "text-[13px]" })}>Migration plan <ArrowRight /></Link> : null} />
 
       {(live || s.status === "error") && <LivePanel s={s} />}
       {unfinished && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-5 text-amber-950">
-          <p className="text-lg">The scan finished but the audit did not complete (the page was reloaded during the run).</p>
-          <Link href="/" className={buttonVariants({ size: "lg" }) + " h-11 px-5 text-base"}>Run it again</Link>
-        </div>
+        <Alert>
+          <RotateCcw />
+          <AlertTitle>The audit did not complete</AlertTitle>
+          <AlertDescription>The scan finished, but the page was reloaded during the run.</AlertDescription>
+          <AlertAction><Link href="/" className={buttonVariants({ size: "sm", variant: "outline" })}>Run it again</Link></AlertAction>
+        </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <KpiTile label="Call sites found" value={kpi.found} />
-        <KpiTile label="Safe to migrate" value={kpi.migrate} tone="good" />
-        <KpiTile label="Need review" value={kpi.review} tone="warn" />
-        <KpiTile label="Keep on closed" value={kpi.keep} tone="bad" />
-        <KpiTile label="Sending sensitive data" value={kpi.sensitive} sub="to a closed API" />
-        {saving !== undefined && t?.monthlyCostReferenceUsd !== undefined ? (
-          <KpiTile label="Projected monthly saving" value={fmtUsdLong(saving) ?? DASH}
-            sub={<>{fmtUsdLong(t.monthlyCostReferenceUsd)} → {fmtUsdLong(t.monthlyCostAfterUsd)} {s.report?.sample ? "· sample figures, not measured" : "where the closed model was measured"}</>} />
-        ) : t ? (
-          <KpiTile label="This audit cost" value={fmtUsdLong(t.evalCostUsd) ?? DASH} sub={<>{t.requestsRun} requests on Token Factory</>} />
-        ) : null}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <KpiTile label="Call sites" value={kpi.found} sub={typeof files === "number" && files > 0 ? <>in {files} files</> : "closed-model calls"} />
+        <KpiTile label="Migrate" value={kpi.migrate} tone="good" sub="safe to switch now" />
+        <KpiTile label="With review" value={kpi.review} tone="warn" sub="passed, check edge cases" />
+        <KpiTile label="Keep closed" value={kpi.keep} tone="bad" sub="no cheaper open model proven" />
+        <KpiTile label="Sensitive data" value={kpi.sensitive} sub="sent to a closed API" />
+        {saving !== undefined ? (
+          <KpiTile label="Monthly saving" value={fmtUsdLong(saving) ?? DASH}
+            sub={<>{fmtUsdLong(t?.monthlyCostReferenceUsd)} → {fmtUsdLong(t?.monthlyCostAfterUsd)}{placeholder ? " · placeholder, not measured" : <> · {(t as { monthlyCostCallSitesCovered?: number } | undefined)?.monthlyCostCallSitesCovered ?? "measured"} measured calls at 100k requests each / month</>}</>} />
+        ) : t && fmtUsdLong(t.evalCostUsd) ? (
+          <KpiTile label="This audit cost" value={fmtUsdLong(t.evalCostUsd) ?? DASH} sub={fmtInt(t.requestsRun) ? <>{fmtInt(t.requestsRun)} requests on Token Factory</> : "on Token Factory"} />
+        ) : <KpiTile label="This audit cost" value={DASH} sub="on Token Factory" />}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-2xl">Call sites</CardTitle>
-          <CardDescription className="text-base">Figures are for the recommended open model on this call site&apos;s test cases. Click a row for details.</CardDescription>
+      <Card className="gap-0 pb-0 shadow-none">
+        <CardHeader className="border-b">
+          <CardTitle>Call sites</CardTitle>
+          <CardDescription>Figures are for the recommended open model (or the tested fallback) on each call site&apos;s test cases.</CardDescription>
+          <CardAction><Badge variant="secondary" className="h-6 rounded-md px-2 text-[13px] tabular-nums">{sites.length} {sites.length === 1 ? "site" : "sites"}</Badge></CardAction>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-0">
           {sites.length === 0 ? (
-            <p className="py-6 text-center text-muted-foreground">{live ? "Waiting for the first call site to finish…" : "No call sites evaluated."}</p>
+            <p className="py-10 text-center text-muted-foreground">{live ? "Waiting for the first call site to finish…" : "No call sites evaluated."}</p>
           ) : <CallSiteTable sites={sites} />}
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="shadow-none">
         <CardHeader>
-          <CardTitle className="text-2xl">Quality vs cost across candidate models</CardTitle>
+          <CardTitle>Quality vs cost</CardTitle>
+          <CardDescription>Each point is one candidate model, averaged across the call sites it was tested on. Top-left is best.</CardDescription>
         </CardHeader>
-        <CardContent><QualityCostChart sites={sites} sample={!!s.report?.sample} /></CardContent>
+        <CardContent><QualityCostChart sites={sites} sample={placeholder} /></CardContent>
+        {t && (
+          <CardFooter className="text-[13px] text-muted-foreground">
+            {placeholder ? "Placeholder report, not measured. " : null}
+            {fmtInt(t.requestsRun) ? <>{fmtInt(t.requestsRun)} requests run · </> : null}
+            {fmtUsdLong(t.evalCostUsd) ? <>audit cost on Token Factory {fmtUsdLong(t.evalCostUsd)} · </> : null}
+            {s.report?.catalogueSnapshotDate ? <>prices from catalogue snapshot {s.report.catalogueSnapshotDate}</> : null}
+          </CardFooter>
+        )}
       </Card>
-
-      {t && (
-        <p className="text-sm text-muted-foreground">
-          {s.report?.sample ? "Sample report. " : null}
-          {t.requestsRun} requests run · audit cost on Token Factory {fmtUsdLong(t.evalCostUsd) ?? DASH} · prices from catalogue snapshot {s.report?.catalogueSnapshotDate}
-        </p>
-      )}
     </div>
   );
 }
@@ -106,30 +119,35 @@ function LivePanel({ s }: { s: OfframpState }) {
 
   if (s.status === "error") {
     return (
-      <div className="flex flex-col gap-3 rounded-xl border-2 border-red-300 bg-red-50 p-5 text-red-950">
-        <div className="flex items-center gap-2 text-lg font-semibold"><AlertCircle className="size-5" /> The live run stopped</div>
-        <p className="font-mono text-sm">{s.error ?? "Unknown error"}</p>
-        {(s.progress?.completed?.length ?? 0) > 0 && <p className="text-sm">Call sites finished before the error are shown below.</p>}
-        <div><Button size="lg" className="h-11 text-base" onClick={async () => { await loadSampleAudit(); router.refresh(); }}>Open sample audit instead</Button></div>
-      </div>
+      <Alert variant="destructive">
+        <AlertCircle />
+        <AlertTitle>The live run stopped</AlertTitle>
+        <AlertDescription>
+          <p className="font-mono text-[13px]">{s.error ?? "Unknown error"}</p>
+          {(s.progress?.completed?.length ?? 0) > 0 && <p>Call sites finished before the error are shown below.</p>}
+        </AlertDescription>
+        <AlertAction><Button size="sm" variant="outline" onClick={async () => { await loadSampleAudit(); router.refresh(); }}>Open sample audit instead</Button></AlertAction>
+      </Alert>
     );
   }
   return (
-    <div className="flex flex-col gap-3 rounded-xl border-2 border-blue-300 bg-blue-50/60 p-5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-lg font-semibold text-blue-950">
-          <Loader2 className="size-5 animate-spin" />
+    <Card size="sm" className="shadow-none">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Loader2 className="size-4 animate-spin text-primary" />
           {s.status === "scanning" ? "Scanning repository…" : p ? phaseLabel(p.phase) : "Starting audit…"}
+        </CardTitle>
+        <CardAction className="font-mono text-[13px] text-muted-foreground tabular-nums">
+          {pct !== null ? `${pct}%` : null}{p && p.total > 0 ? <span className="ml-2">{p.done}/{p.total} batches</span> : null}
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <Progress value={pct ?? null} className="[&_[data-slot=progress-track]]:h-1.5" />
+        <div ref={logRef} className="max-h-40 overflow-y-auto rounded-md border bg-muted/40 p-2.5 font-mono text-[13px] leading-relaxed text-muted-foreground">
+          {s.log.map((l, i) => <div key={i}>{l}</div>)}
         </div>
-        <div className="font-mono text-lg tabular-nums text-blue-950">
-          {pct !== null ? `${pct}%` : null}{p && p.total > 0 ? <span className="ml-2 text-sm text-blue-900">({p.done}/{p.total} batches)</span> : null}
-        </div>
-      </div>
-      <Progress value={pct ?? null} className="[&_[data-slot=progress-track]]:h-3 [&_[data-slot=progress-indicator]]:bg-blue-600" />
-      <div ref={logRef} className="max-h-48 overflow-y-auto rounded-md bg-white p-3 font-mono text-sm leading-relaxed text-slate-800">
-        {s.log.map((l, i) => <div key={i}>{l}</div>)}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 

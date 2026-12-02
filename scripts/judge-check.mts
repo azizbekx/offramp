@@ -1,0 +1,6 @@
+import { chat, parseJsonLoose } from "../src/lib/llm/tokenfactory";
+const prompt = 'Task: summarise a support conversation for hand-off.\nReference answer: "Customer was double charged on 3 Nov; refund of 24.99 EUR issued; awaiting bank confirmation."\nCandidate answer: "The customer saw two charges on 3 November. Support refunded 24.99 EUR and the customer is waiting for the bank to confirm."\nWould the candidate serve the same purpose as the reference for this task? Reply with only JSON: {"equivalent": true|false, "reason": "..."}';
+for (const m of ["nvidia/Nemotron-3-Ultra-550b-a55b", "zai-org/GLM-5.3", "reflection/beam", "MiniMaxAI/MiniMax-M3"]) {
+  try { const r = await chat({ model: m, messages: [{ role: "user", content: prompt }], maxTokens: 1500, disableThinking: true, timeoutMs: 30000 });
+    console.log(m, r.latencyMs + "ms", r.completionTokens + "tok", "$" + r.costUsd.toFixed(6), JSON.stringify(parseJsonLoose(r.text)), r.truncated ? "TRUNC" : ""); } catch (e) { console.log(m, "ERR", String(e).slice(0, 160)); }
+}

@@ -7,7 +7,8 @@
 //   app/handoff/summarize_conversation.py  Anthropic claude-sonnet-5-5  text
 //   src/replies/draftReply.ts              Google    gemini-3.8-flash   text (rag_qa)
 //   app/agent/refund_agent.py              OpenAI    gpt-6.2-astra      tool calling (detected, not replayable)
-// Model ids checked against the providers' model pages on 2026-12-02.
+// Model ids: OpenAI and Google ids checked against their official model pages on 2026-12-02; Anthropic ids taken from
+// the claude-api skill's current-model table (cached 2026-11-03).
 import type { RepoRef } from "@/lib/types";
 
 export const SAMPLE_REPO_REF: RepoRef = { owner: "sample", repo: "helpdesk-app", url: "sample://helpdesk-app" };

@@ -8,7 +8,7 @@ import { scanRepo } from "@/lib/scanner";
 import { generateCases } from "@/lib/evals/cases";
 import { runModel } from "@/lib/evals/run";
 import { scoreOutputs } from "@/lib/evals/score";
-import { summarize, buildCallSiteReport, buildAuditReport } from "@/lib/evals/aggregate";
+import { decideReference, buildCallSiteReport, buildSkippedReport, buildAuditReport } from "@/lib/evals/aggregate";
 import { DEFAULT_CANDIDATES, ROLE_MODELS } from "@/lib/models";
 import type { CallSite, CallSiteReport, ClosedKeys, ModelOutput, ModelResult, ReferenceInfo, CaseScore, EvalCase } from "@/lib/types";
 
@@ -18,8 +18,9 @@ function arg(name: string): string | undefined {
 }
 const N_CASES = Math.max(1, Number(arg("cases") ?? 12) || 12);
 const MODELS = (arg("models") ?? DEFAULT_CANDIDATES.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
-const OUT = resolve(arg("out") ?? "public/demo/audit.json");
 const ONLY = arg("only");
+// A partial (--only) run never overwrites the demo file unless --out says so.
+const OUT = resolve(arg("out") ?? (ONLY ? "audit.partial.json" : "public/demo/audit.json"));
 
 // Offline runs are not bound by the 60 s route limit: give each model run a generous time budget.
 const longRun = () => ({ deadline: Date.now() + 5 * 60_000 });
@@ -29,14 +30,6 @@ const closedKeys: ClosedKeys = {
   anthropic: process.env.ANTHROPIC_API_KEY || undefined,
   google: process.env.GEMINI_API_KEY || undefined,
 };
-function hasClosedKey(cs: CallSite): boolean {
-  if (!cs.model) return false;
-  if (cs.provider === "openai") return !!closedKeys.openai;
-  if (cs.provider === "anthropic") return !!closedKeys.anthropic;
-  if (cs.provider === "google") return !!closedKeys.google;
-  return false;
-}
-
 const pct = (x: number | undefined) => (x === undefined || Number.isNaN(x) ? "n/a" : (x * 100).toFixed(0) + "%");
 const ms = (x: number | undefined) => (x === undefined || !x ? "n/a" : Math.round(x) + " ms");
 // costFor() returns 0 for models outside the open catalogue, so 0 is shown as n/a rather than as free.
@@ -51,35 +44,30 @@ async function auditCallSite(cs: CallSite): Promise<CallSiteReport> {
     catch (e) { console.error("  generateCases failed: " + errMsg(e)); }
   }
   if (!replayable || cases.length === 0) {
-    const reference: ReferenceInfo = { kind: "gold", modelId: null, measured: false };
-    console.log("  skipped replay: " + (replayable ? "no cases" : "uses tool calling, not replayable"));
-    return buildCallSiteReport({ callSite: cs, cases, reference, referenceOutputs: [], outputs: [], scores: [] });
+    const why = replayable ? "no test cases could be generated" : "uses tool calling, so it cannot be replayed as a single prompt";
+    console.log("  skipped replay: " + why);
+    return buildSkippedReport(cs, why, cases);
   }
 
-  const hasGold = cases.some((c) => c.gold !== undefined);
-  let reference: ReferenceInfo;
+  // Same reference rule as the app (aggregate.decideReference): the original closed model if its provider key is set,
+  // else gold labels, else the open reference model.
+  const hasGold = cases.some((c) => c.gold != null && c.gold !== "");
+  const reference: ReferenceInfo = decideReference(cs, cases, closedKeys);
   let referenceOutputs: ModelOutput[] = [];
-  if (hasClosedKey(cs)) {
+  const refScores: CaseScore[] = [];
+  if (reference.modelId) {
     const refOpts = { closedKeys, ...longRun() };
-    referenceOutputs = await runModel(cs, cases, cs.model!, refOpts);
-    reference = { kind: "closed", modelId: cs.model, measured: true };
-  } else if (hasGold) {
-    reference = { kind: "gold", modelId: null, measured: false };
-  } else {
-    referenceOutputs = await runModel(cs, cases, ROLE_MODELS.openReference, longRun());
-    reference = { kind: "open_reference", modelId: ROLE_MODELS.openReference, measured: true };
-  }
-  if (reference.modelId && referenceOutputs.length) {
-    // The reference model's own quality is only measurable against gold; otherwise keep cost/latency with no quality score.
-    let refScores: CaseScore[] = [];
-    if (hasGold) {
-      try { refScores = await scoreOutputs(cs, cases, null, referenceOutputs, longRun()); } catch (e) { console.error("  reference scoring failed: " + errMsg(e)); }
+    referenceOutputs = await runModel(cs, cases, reference.modelId, refOpts);
+    // The reference's own quality is only measurable against gold. buildCallSiteReport reads it from scores.
+    if (reference.kind === "closed" && hasGold) {
+      try { refScores.push(...(await scoreOutputs(cs, cases, null, referenceOutputs, longRun()))); }
+      catch (e) { console.error("  reference scoring failed: " + errMsg(e)); }
     }
-    try { reference.result = summarize(cs.id, reference.modelId, referenceOutputs, refScores); } catch (e) { console.error("  reference summary failed: " + errMsg(e)); }
+    console.log("  reference " + reference.kind + " " + reference.modelId + ": " + referenceOutputs.filter((o) => !o.error).length + "/" + referenceOutputs.length + " answered");
   }
 
   const outputs: ModelOutput[] = [];
-  const scores: CaseScore[] = [];
+  const scores: CaseScore[] = [...refScores];
   // Models run one after another; runModel owns per-model concurrency (rate limit about 60 req/min per model).
   for (const modelId of MODELS) {
     const t0 = Date.now();
@@ -103,13 +91,14 @@ function table(r: CallSiteReport): string {
     "|---|---|---|---|",
   ];
   const ref = r.reference;
+  if (r.results.length === 0) return "_Not replayed; no measurements._";
   if (ref.kind === "gold") rows.push("| reference: gold labels (hand-written) | - | - | - |");
   else {
     const rr: ModelResult | undefined = ref.result;
     const label = (ref.kind === "closed" ? "reference (closed, measured): " : "reference (open model, not the original): ") + ref.modelId;
     rows.push("| " + label + " | " + (rr && rr.n && r.cases.some((c) => c.gold !== undefined) ? pct(rr.passRate) : "-") + " | " + ms(rr?.p50LatencyMs) + " | " + usd(rr?.costPer1kUsd) + " |");
   }
-  for (const m of r.results) rows.push("| " + m.modelId + " | " + pct(m.passRate) + " | " + ms(m.p50LatencyMs) + " | " + usd(m.costPer1kUsd) + " |");
+  for (const m of r.results) rows.push("| " + m.modelId + " | " + pct(m.passRate) + (m.errors ? " (" + m.errors + " errors)" : "") + " | " + ms(m.p50LatencyMs) + " | " + usd(m.costPer1kUsd) + " |");
   return rows.join("\n");
 }
 

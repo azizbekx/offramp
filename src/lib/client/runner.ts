@@ -6,7 +6,11 @@ import { DEFAULT_CANDIDATES, getOpenModel } from "@/lib/models";
 import { decideReference, buildCallSiteReport, buildSkippedReport, buildAuditReport, summarize } from "@/lib/evals/aggregate";
 import { mapLimit } from "@/lib/evals/util";
 
-export interface AuditOptions { candidates: string[]; casesPerSite: number; closedKeys?: ClosedKeys; maxCallSites?: number }
+export interface AuditOptions {
+  candidates: string[]; casesPerSite: number; closedKeys?: ClosedKeys; maxCallSites?: number;
+  /** User-provided cases per call site id (e.g. from /compare). When present and non-empty, used instead of POST /api/cases. */
+  casesBySite?: Record<string, EvalCase[]>;
+}
 export interface AuditProgress {
   phase: "cases" | "reference" | "candidates" | "scoring" | "done";
   callSiteId?: string; modelId?: string;
@@ -93,7 +97,8 @@ export async function runAudit(scan: ScanResult, opts: AuditOptions, onProgress:
 
     let cases: EvalCase[];
     try {
-      cases = (await call<{ cases: EvalCase[] }>("/api/cases", { callSite: cs, n })).cases;
+      const given = opts.casesBySite?.[cs.id];
+      cases = given?.length ? given.slice(0, n) : (await call<{ cases: EvalCase[] }>("/api/cases", { callSite: cs, n })).cases;
       if (!cases?.length) throw new Error("no cases returned");
     } catch (e) {
       done++;

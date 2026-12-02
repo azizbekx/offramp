@@ -2,11 +2,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FileBarChart2, Play, Search, ChevronDown, Lock, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { FileBarChart2, Play, Search, ChevronDown, Lock, Loader2, Columns2 } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { loadSampleAudit, startScanAndAudit, useOfframp } from "@/lib/client/store";
 
@@ -37,7 +38,7 @@ export default function ConnectPage() {
     setLoadingSample(true);
     try {
       const src = await loadSampleAudit();
-      if (src === "mock") toast.info("Showing the bundled sample audit (hand-written sample data).");
+      if (src === "mock") toast.info("The precomputed audit could not be loaded, so placeholder data is shown (not measured).");
       router.push("/audit");
     } finally { setLoadingSample(false); }
   }
@@ -56,56 +57,74 @@ export default function ConnectPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-10 py-6">
-      <section className="flex flex-col gap-4">
-        <h1 className="text-5xl font-bold tracking-tight md:text-6xl">Offramp</h1>
-        <p className="max-w-3xl text-2xl leading-snug text-foreground/80">
-          Find every closed-model call in your code, prove which ones run on open models, and ship the switch.
-        </p>
-      </section>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Connect a codebase</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">Find every closed-model call, replay it on open models, and get a patch for the ones that pass.</p>
+      </div>
 
-      <section className="grid gap-4 md:grid-cols-2">
-        <button type="button" onClick={openSample} disabled={loadingSample}
-          className="group flex flex-col items-start gap-2 rounded-xl border-2 border-primary bg-primary p-6 text-left text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-70">
-          <span className="flex items-center gap-2 text-2xl font-bold">
-            {loadingSample ? <Loader2 className="size-6 animate-spin" /> : <FileBarChart2 className="size-6" />}
-            Open sample audit
-          </span>
-          <span className="text-base opacity-90">Precomputed report for a sample helpdesk app. Opens instantly; labelled as sample data.</span>
-        </button>
-        <button type="button" onClick={scanSampleLive} disabled={busy}
-          className="group flex flex-col items-start gap-2 rounded-xl border-2 border-blue-600 bg-blue-50 p-6 text-left text-blue-950 shadow-sm transition hover:bg-blue-100 disabled:opacity-60">
-          <span className="flex items-center gap-2 text-2xl font-bold">
-            {busy ? <Loader2 className="size-6 animate-spin" /> : <Play className="size-6" />}
-            Scan sample repo live
-          </span>
-          <span className="text-base text-blue-900">Scans the bundled sample repo and replays every call on open models right now. Takes a few minutes.</span>
-        </button>
-      </section>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Card size="sm" className="shadow-none ring-primary/40 ring-2">
+          <CardHeader>
+            <div className="mb-1 grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><FileBarChart2 className="size-4" /></div>
+            <CardTitle>Precomputed audit</CardTitle>
+            <CardDescription>Measured earlier on the bundled helpdesk app. Opens instantly.</CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto border-t-0 bg-transparent">
+            <Button onClick={openSample} disabled={loadingSample} className="w-full">
+              {loadingSample ? <Loader2 className="animate-spin" /> : null}Open sample audit
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card size="sm" className="shadow-none">
+          <CardHeader>
+            <div className="mb-1 grid size-8 place-items-center rounded-md bg-muted text-foreground"><Play className="size-4" /></div>
+            <CardTitle>Live audit</CardTitle>
+            <CardDescription>Scans the sample repo and replays every call on open models now. A few minutes.</CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto border-t-0 bg-transparent">
+            <Button variant="outline" onClick={scanSampleLive} disabled={busy} className="w-full">
+              {busy ? <Loader2 className="animate-spin" /> : null}Scan sample repo live
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card size="sm" className="shadow-none">
+          <CardHeader>
+            <div className="mb-1 grid size-8 place-items-center rounded-md bg-muted text-foreground"><Columns2 className="size-4" /></div>
+            <CardTitle>Single task</CardTitle>
+            <CardDescription>No repository needed. Write a prompt and a few inputs, see answers side by side.</CardDescription>
+          </CardHeader>
+          <CardFooter className="mt-auto border-t-0 bg-transparent">
+            <Link href="/compare" className={buttonVariants({ variant: "outline", className: "w-full" })}>Compare a task</Link>
+          </CardFooter>
+        </Card>
+      </div>
 
-      <Card>
+      <Card className="shadow-none">
         <CardHeader>
-          <CardTitle className="text-2xl">Audit your own repository</CardTitle>
-          <CardDescription className="text-base">Public GitHub repos work without a token.</CardDescription>
+          <CardTitle>Audit your own repository</CardTitle>
+          <CardDescription>Public GitHub repos work without a token.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={scanRepo} className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="repo" className="text-base">GitHub repository URL</Label>
-              <Input id="repo" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="https://github.com/owner/repo" className="h-11 text-base" autoComplete="off" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="token" className="text-base">Access token <span className="font-normal text-muted-foreground">(optional, for private repos)</span></Label>
-              <Input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ghp_…" className="h-11 text-base" autoComplete="off" />
+          <form onSubmit={scanRepo} className="flex flex-col gap-4">
+            <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="repo">GitHub repository URL</Label>
+                <Input id="repo" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="https://github.com/owner/repo" autoComplete="off" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="token">Access token <span className="font-normal text-muted-foreground">(private repos)</span></Label>
+                <Input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ghp_…" autoComplete="off" />
+              </div>
             </div>
 
             <Collapsible>
-              <CollapsibleTrigger type="button" className="flex items-center gap-2 text-base font-medium text-foreground hover:underline">
-                <ChevronDown className="size-4" /> Compare against your current model
+              <CollapsibleTrigger type="button" className="group/coll flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline">
+                <ChevronDown className="size-4 transition-transform group-data-[panel-open]/coll:rotate-180" /> Compare against your current model
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-4 grid gap-4 rounded-lg border bg-muted/40 p-4 md:grid-cols-3">
-                  <p className="text-sm text-muted-foreground md:col-span-3">
+                <div className="mt-3 grid gap-3 rounded-md border bg-muted/40 p-3 md:grid-cols-3">
+                  <p className="text-[13px] text-muted-foreground md:col-span-3">
                     Optional. With a key, Offramp measures your current closed model on the same test cases, so savings are real numbers. Without one, candidates are compared against gold labels or an open reference model, and the report says which.
                   </p>
                   <div className="flex flex-col gap-1.5"><Label htmlFor="k-openai">OpenAI key</Label><Input id="k-openai" type="password" value={openai} onChange={(e) => setOpenai(e.target.value)} placeholder="sk-…" autoComplete="off" /></div>
@@ -115,11 +134,11 @@ export default function ConnectPage() {
               </CollapsibleContent>
             </Collapsible>
 
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Lock className="size-4" aria-hidden /> Token and keys stay in this browser tab&apos;s memory for this session only. They are never saved.
-            </p>
-            <div>
-              <Button type="submit" size="lg" disabled={busy} className="h-12 px-6 text-base">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                <Lock className="size-3.5" aria-hidden /> Token and keys stay in this tab&apos;s memory only. They are never saved.
+              </p>
+              <Button type="submit" disabled={busy}>
                 {busy ? <Loader2 className="animate-spin" /> : <Search />} Scan repository
               </Button>
             </div>

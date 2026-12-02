@@ -61,48 +61,94 @@ function targetPhrase(ref: ReferenceInfoExt): string {
   return "the open reference model " + shortName(ref.modelId ?? "") + " (no gold labels and no closed key, so this is not a comparison with the original model)";
 }
 
+/**
+ * Verdict rules (quality first, then cost):
+ *  1. Quality bar: pass rate >= 90% and within 3 points of the original's own pass rate when that was measured
+ *     (otherwise within 3 points of the best open model).
+ *  2. Among models over the bar, pick the cheapest. If the original's cost was measured and every model over the bar
+ *     costs MORE than the original, the verdict is keep_closed: there is no cost case, and the open model is reported
+ *     as a tested fallback instead.
+ *  3. Nothing over the bar: a cheaper model at >= 75% gives migrate_with_review; otherwise keep_closed.
+ *  4. Caps: free-text answers (scored by two model judges, not known answers) and comparisons against an open
+ *     reference model (no closed key, no gold) never get better than migrate_with_review.
+ */
 export function recommend(callSite: CallSite, reference: ReferenceInfo, results: ModelResult[]): Recommendation {
   const ref = reference as ReferenceInfoExt;
   const scored = results.filter((r) => r.n > 0 && Number.isFinite(r.passRate));
   if (!scored.length) {
     return { verdict: "keep_closed", modelId: null, reason: "Not measured: no candidate output could be scored for " + callSite.name + ", so there is no evidence to migrate." };
   }
+  const usd = (x: number) => "$" + (x >= 1 ? x.toFixed(2) : x >= 0.1 ? x.toFixed(3) : x.toFixed(4));
+  const cheapest = (list: ModelResult[]) => [...list].sort((a, b) => a.costPer1kUsd - b.costPer1kUsd || b.passRate - a.passRate)[0] as ModelResult | undefined;
+  const refRes = ref.kind === "closed" && ref.measured ? ref.result : undefined;
+  const refCost = refRes && ref.costMeasured !== false && refRes.costPer1kUsd > 0 ? refRes.costPer1kUsd : undefined;
+  const refPass = refRes && ref.qualityMeasured && refRes.n > 0 ? refRes.passRate : undefined;
   const best = Math.max(...scored.map((r) => r.passRate));
-  const cheapest = (list: ModelResult[]) => [...list].sort((a, b) => a.costPer1kUsd - b.costPer1kUsd || b.passRate - a.passRate)[0];
-  const near = scored.filter((r) => r.passRate >= best - NEAR_BEST - 1e-9);
-  const bestModel = scored.find((r) => r.passRate === best)!;
+  const bestModel = cheapest(scored.filter((r) => r.passRate === best))!;
+  const vs = targetPhrase(ref);
+  const judged = callSite.outputFormat === "text";
+  const orig = callSite.model ?? "the original model";
+
+  const anchor = refPass !== undefined ? Math.min(refPass, best) : best;
+  const overBar = scored.filter((r) => r.passRate >= MIGRATE_MIN - 1e-9 && r.passRate >= anchor - NEAR_BEST - 1e-9);
+  const cheaperThanRef = (r: ModelResult) => refCost === undefined || r.costPer1kUsd < refCost;
 
   let verdict: Recommendation["verdict"];
   let pick: ModelResult | undefined;
-  if (best >= MIGRATE_MIN) { verdict = "migrate"; pick = cheapest(near.filter((r) => r.passRate >= MIGRATE_MIN)); }
-  else if (best >= REVIEW_MIN) { verdict = "migrate_with_review"; pick = cheapest(near.filter((r) => r.passRate >= REVIEW_MIN)); }
-  else { verdict = "keep_closed"; }
+  let fallback: ModelResult | undefined;
+  let reason: string;
 
-  const vs = targetPhrase(ref);
-  const refRes = ref.kind === "closed" && ref.measured ? ref.result : undefined;
+  const describe = (r: ModelResult) => shortName(r.modelId) + " matched " + vs + " on " + pct(r.passRate) + " of " + r.n + " cases";
+  const origQuality = refPass !== undefined ? " The original scored " + pct(refPass) + " on the same cases." : "";
+
+  if (overBar.length) {
+    pick = cheapest(overBar.filter(cheaperThanRef));
+    if (pick) {
+      verdict = "migrate";
+      reason = describe(pick) + "." + origQuality;
+    } else {
+      // Quality is there, the cost case is not.
+      fallback = cheapest(overBar)!;
+      verdict = "keep_closed";
+      reason = describe(fallback) + ", but it costs more per request than " + orig + " (" + usd(fallback.costPer1kUsd) + " against " + usd(refCost!) + " per 1,000 requests, both measured)." + origQuality +
+        " No cost case to migrate. Keep " + orig + " and use " + shortName(fallback.modelId) + " as a tested fallback if the provider cuts you off.";
+    }
+  } else {
+    const reviewBar = scored.filter((r) => r.passRate >= REVIEW_MIN - 1e-9 && cheaperThanRef(r));
+    pick = reviewBar.length ? [...reviewBar].sort((a, b) => b.passRate - a.passRate || a.costPer1kUsd - b.costPer1kUsd)[0] : undefined;
+    if (pick) {
+      verdict = "migrate_with_review";
+      reason = describe(pick) + ", below the " + pct(MIGRATE_MIN) + " bar for an unattended switch." + origQuality + " Review its misses before moving traffic.";
+    } else {
+      verdict = "keep_closed";
+      reason = "Best open candidate " + describe(bestModel) + ", below the " + pct(REVIEW_MIN) + " bar." + origQuality + " Keep " + orig + ".";
+    }
+  }
+
+  // Caps: evidence that is weaker than known answers never yields an unattended "migrate".
+  if (verdict === "migrate" && ref.kind === "open_reference") {
+    verdict = "migrate_with_review";
+    reason += " Caution: this only shows agreement with another open model, not with " + orig + ". Add your " + callSite.provider + " key or expected answers to compare with the original.";
+  } else if (verdict === "migrate" && judged) {
+    verdict = "migrate_with_review";
+    reason += " Free-text answers were judged by two models from different families, not checked against known answers, so review a sample before switching.";
+  }
+
   let costSavingPct: number | undefined;
   let speedup: number | undefined;
   if (pick && refRes) {
-    if (ref.costMeasured !== false && refRes.costPer1kUsd > 0) costSavingPct = Math.round((1 - pick.costPer1kUsd / refRes.costPer1kUsd) * 1000) / 10;
+    if (refCost !== undefined) costSavingPct = Math.round((1 - pick.costPer1kUsd / refCost) * 1000) / 10;
     if (refRes.p50LatencyMs > 0 && pick.p50LatencyMs > 0) speedup = Math.round((refRes.p50LatencyMs / pick.p50LatencyMs) * 100) / 100;
+    if (costSavingPct !== undefined) reason += " Measured cost: " + usd(pick.costPer1kUsd) + " against " + usd(refCost!) + " per 1,000 requests (" + costSavingPct + "% lower).";
+    else if (ref.costMeasured === false) reason += " The original model's price is unknown, so no saving is claimed.";
+    if (speedup !== undefined) reason += " Median latency " + pick.p50LatencyMs + " ms against " + refRes.p50LatencyMs + " ms.";
   }
-
-  let reason: string;
-  if (!pick) {
-    reason = "Best open candidate " + shortName(bestModel.modelId) + " matched " + vs + " on " + pct(best) + " of " + bestModel.n + " cases, below the " + pct(REVIEW_MIN) + " bar. Keep the closed model.";
-  } else {
-    reason = shortName(pick.modelId) + " matched " + vs + " on " + pct(pick.passRate) + " of " + pick.n + " cases" +
-      (pick.modelId !== bestModel.modelId ? " (best was " + shortName(bestModel.modelId) + " at " + pct(best) + "; this one is the cheapest within " + Math.round(NEAR_BEST * 100) + " points)" : "") + ". " +
-      (ref.kind === "open_reference"
-        ? "Caution: this only shows agreement with another open model; add gold labels or a closed key to compare with the original."
-        : verdict === "migrate" ? "Safe to migrate." : "Migrate, but review outputs before switching all traffic.");
-    if (costSavingPct !== undefined) reason += costSavingPct >= 0 ? " About " + costSavingPct + "% cheaper per request than the original (measured)." : " It costs " + Math.abs(costSavingPct) + "% MORE per request than the original (measured).";
-    else if (ref.kind === "closed" && ref.measured && ref.costMeasured === false) reason += " Original model's price unknown, so no cost saving is claimed.";
-    if (speedup !== undefined) reason += speedup >= 1 ? " Median response " + speedup + "x faster than the original (measured)." : " Median response " + Math.round((1 / speedup) * 100) / 100 + "x slower than the original (measured).";
-  }
-  if (ref.kind === "closed" && ref.qualityMeasured && refRes && refRes.n > 0) reason += " The original itself scored " + pct(refRes.passRate) + " against gold.";
-  if (callSite.sensitivity?.level === "likely") reason += " This call likely sends personal or confidential data.";
-  return { verdict, modelId: pick?.modelId ?? null, reason, ...(costSavingPct !== undefined ? { costSavingPct } : {}), ...(speedup !== undefined ? { speedup } : {}) };
+  if (callSite.sensitivity?.level === "likely") reason += " This call likely sends personal or confidential data to " + (callSite.provider === "other" ? "a closed API" : callSite.provider) + ".";
+  return {
+    verdict, modelId: pick?.modelId ?? null, reason,
+    ...(costSavingPct !== undefined ? { costSavingPct } : {}), ...(speedup !== undefined ? { speedup } : {}),
+    ...(fallback ? { fallbackModelId: fallback.modelId } : {}),
+  };
 }
 
 export function buildCallSiteReport(args: { callSite: CallSite; cases: EvalCase[]; reference: ReferenceInfo; referenceOutputs: ModelOutput[]; outputs: ModelOutput[]; scores: CaseScore[] }): CallSiteReport {

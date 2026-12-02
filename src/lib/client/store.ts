@@ -2,7 +2,7 @@
 // Owner: dashboard UI agent. Small external store for the client: scan, report, live run progress, migrations.
 // Persisted to sessionStorage (scan, report, migrations only). API keys and tokens are NEVER persisted.
 import { useSyncExternalStore } from "react";
-import type { AuditReport, CallSiteReport, ClosedKeys, MigrationArtifact, ScanResult } from "@/lib/types";
+import type { AuditReport, CallSiteReport, ClosedKeys, EvalCase, MigrationArtifact, ScanResult } from "@/lib/types";
 import { runAudit, type AuditProgress } from "@/lib/client/runner";
 import { DEFAULT_CANDIDATES } from "@/lib/models";
 import { MOCK_AUDIT } from "@/data/mock-audit";
@@ -98,10 +98,11 @@ export async function loadSampleAudit(): Promise<"demo" | "mock"> {
     const res = await fetch("/demo/audit.json", { cache: "no-store" });
     if (res.ok) {
       const data: unknown = await res.json();
-      if (isReport(data)) { report = data; source = "demo"; }
+      if (isReport(data)) { report = { ...data, origin: data.origin ?? "precomputed" }; source = "demo"; }
     }
   } catch { /* fall back to mock */ }
-  report = { ...report, sample: true }; // anything loaded through this path is precomputed: always label it
+  // sample = the bundled sample repo; origin says whether it was measured (precomputed) or hand-written (mock).
+  report = { ...report, sample: true, origin: source === "mock" ? "mock" : (report.origin ?? "precomputed") };
   set({ report, scan: report.scan, status: "done", progress: null, log: [], error: null, migrations: {} });
   persist();
   return source;
@@ -150,7 +151,44 @@ export async function startScanAndAudit(input: StartScanInput): Promise<void> {
       set({ progress: p, log });
     });
     if (myRun !== runToken) return;
-    set({ report, scan: report.scan ?? scan, status: "done", log: [...state.log, "Audit complete"].slice(-MAX_LOG) });
+    set({ report: { ...report, origin: "live" }, scan: report.scan ?? scan, status: "done", log: [...state.log, "Audit complete"].slice(-MAX_LOG) });
+    persist();
+  } catch (e) {
+    if (myRun !== runToken) return;
+    set({ status: "error", error: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+export interface StartTaskComparisonInput { scan: ScanResult; cases: EvalCase[]; candidates: string[]; closedKeys?: ClosedKeys }
+
+/** Task-first run (/compare): no repo scan; the scan holds one hand-made call site and the user's own test cases. */
+export async function startTaskComparison(input: StartTaskComparisonInput): Promise<void> {
+  if (state.status === "scanning" || state.status === "running") return;
+  const myRun = ++runToken;
+  secrets.token = undefined;
+  const keys: ClosedKeys = {};
+  if (input.closedKeys?.openai?.trim()) keys.openai = input.closedKeys.openai.trim();
+  if (input.closedKeys?.anthropic?.trim()) keys.anthropic = input.closedKeys.anthropic.trim();
+  if (input.closedKeys?.google?.trim()) keys.google = input.closedKeys.google.trim();
+  secrets.closedKeys = Object.keys(keys).length ? keys : undefined;
+  const scan = input.scan;
+  const cs = scan.callSites[0];
+  if (!cs) return;
+  set({ scan, status: "running", report: null, progress: null, error: null, migrations: {},
+    log: [`Comparing task "${cs.name}" on ${input.cases.length} test input${input.cases.length === 1 ? "" : "s"}…`] });
+  persist();
+  try {
+    const report = await runAudit(scan, {
+      candidates: input.candidates.length ? input.candidates : DEFAULT_CANDIDATES,
+      casesPerSite: Math.min(12, input.cases.length), closedKeys: secrets.closedKeys, maxCallSites: 1,
+      casesBySite: { [cs.id]: input.cases },
+    }, (p) => {
+      if (myRun !== runToken) return;
+      const log = p.message ? [...state.log, p.message].slice(-MAX_LOG) : state.log;
+      set({ progress: p, log });
+    });
+    if (myRun !== runToken) return;
+    set({ report: { ...report, origin: "live" }, scan: report.scan ?? scan, status: "done", log: [...state.log, "Comparison complete"].slice(-MAX_LOG) });
     persist();
   } catch (e) {
     if (myRun !== runToken) return;

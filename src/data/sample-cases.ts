@@ -31,10 +31,10 @@ const TRIAGE: RawCase[] = [
     body: "Everything about my last order was fine and it arrived quickly. For next time: could you add an option to include a handwritten gift note and hide the prices on the packing slip?" } },
   { id: "triage-10", gold: "shipping", input: { customer_name: "Anna Kowalczyk", customer_email: "anna.kowalczyk@example.com", subject: "Broken on arrival",
     body: "The parcel for order KP-30377 arrived crushed and the glass carafe inside is shattered. Please send a replacement carafe." } },
-  { id: "triage-11", gold: "account_access", input: { customer_name: "Daniel Osei", customer_email: "daniel.osei@example.com", subject: "New email address",
-    body: "Please change the email on my account from daniel.osei@example.com to d.osei@example.net. I'm leaving my old job and will lose access to the old mailbox." } },
-  { id: "triage-12", gold: "billing", input: { customer_name: "Rosa Jimenez", customer_email: "rosa.jimenez@example.com", subject: "Upgrade to Plus membership",
-    body: "If I upgrade to the Plus membership today, how much will I be charged, and is the rest of my current yearly plan credited?" } },
+  { id: "triage-11", gold: "shipping", input: { customer_name: "Daniel Osei", customer_email: "daniel.osei@example.com", subject: "Billing question about order KP-30520",
+    body: "I was billed for order KP-30520 as two boxes, and the invoice and the charge are both correct. But only one box was delivered. Please ship the missing second box." } },
+  { id: "triage-12", gold: "billing", input: { customer_name: "Rosa Jimenez", customer_email: "rosa.jimenez@example.com", subject: "Late express delivery",
+    body: "My parcel for order KP-30455 arrived four days after the guaranteed express date. It's here now and everything inside is fine, but please refund the 7.95 express delivery fee I paid." } },
 ];
 
 // ---------------------------------------------------------------- b. urgency (label)
@@ -115,7 +115,7 @@ const INVOICE: RawCase[] = [
     gold: j({ invoice_number: "HPG/26/0187", vendor_name: "Hartley Paper Goods", invoice_date: "2026-01-30", currency: "GBP", line_item_count: 4, subtotal: 535, tax: 107, total: 642 }) },
   { id: "invoice-10", input: { invoice_text: "Hi team, pasting the invoice below since the PDF won't attach.\n---\nSunrise Coffee Roasters\nInvoice # 2026-117\nDate: Feb 9, 2026\n\nHouse blend beans, 2 kg bag x 10 = $260.00\nDecaf beans, 1 kg bag x 5 = $85.00\n\nSubtotal $345.00\nTax (8.25%) $28.46\nTotal $373.46\n---\nThanks, Dana (Sunrise accounts, dana@example.com)" },
     gold: j({ invoice_number: "2026-117", vendor_name: "Sunrise Coffee Roasters", invoice_date: "2026-02-09", currency: "USD", line_item_count: 2, subtotal: 345, tax: 28.46, total: 373.46 }) },
-  { id: "invoice-11", input: { invoice_text: "Clonmore Linen Ltd, Galway\nInvoice: CL-7734\nDate: 18/05/2026\n\nNapkin set, natural    x 80   12.00   960.00\nTablecloth, natural    x 20   35.00   700.00\n\nSubtotal   EUR 1,660.00\nVAT 23%    EUR   381.80\nTotal      EUR 2,041.80" },
+  { id: "invoice-11", input: { invoice_text: "Clonmore Linen Ltd\nUnit 4, Galway Business Park, Galway\nInvoice: CL-7734\nDate: 18/05/2026\n\nNapkin set, natural    x 80   12.00   960.00\nTablecloth, natural    x 20   35.00   700.00\n\nSubtotal   EUR 1,660.00\nVAT 23%    EUR   381.80\nTotal      EUR 2,041.80" },
     gold: j({ invoice_number: "CL-7734", vendor_name: "Clonmore Linen Ltd", invoice_date: "2026-05-18", currency: "EUR", line_item_count: 2, subtotal: 1660, tax: 381.8, total: 2041.8 }) },
   { id: "invoice-12", input: { invoice_text: "Granite Ridge Supply Co.\nINVOICE NO. GRS-55102\nDATE: 2026-06-15\nAll amounts in USD\n\nPrevious balance ........................ 220.00\nCast iron skillet 10in   x 24  @ 19.50  = 468.00\nCast iron skillet 12in   x 12  @ 26.00  = 312.00\nDutch oven 5qt           x 6   @ 48.00  = 288.00\n\nSubtotal (this invoice)   1,068.00\nSales tax 7%                 74.76\nInvoice total             1,142.76\nTotal amount due incl. previous balance   1,362.76" },
     gold: j({ invoice_number: "GRS-55102", vendor_name: "Granite Ridge Supply Co.", invoice_date: "2026-06-15", currency: "USD", line_item_count: 3, subtotal: 1068, tax: 74.76, total: 1142.76 }) },

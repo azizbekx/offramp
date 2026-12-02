@@ -1,5 +1,5 @@
 // Owner: dashboard UI agent. Number formatting that never prints NaN/undefined. Returns null when there is nothing to show.
-import type { Verdict } from "@/lib/types";
+import type { AuditReport, CallSiteReport, Verdict } from "@/lib/types";
 import { getOpenModel } from "@/lib/models";
 
 const ok = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n);
@@ -78,4 +78,38 @@ export function downloadBlob(filename: string, blob: Blob) {
 
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "call-site";
+}
+
+export type ReportOrigin = "live" | "precomputed" | "mock";
+
+export function fmtDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** How the report came to be. Undefined for reports saved before origin existed: show no claim at all. */
+export function reportOrigin(r: AuditReport | null | undefined): ReportOrigin | undefined {
+  return r?.origin;
+}
+
+export function originLabel(r: AuditReport | null | undefined): { origin: ReportOrigin; label: string } | null {
+  const o = r?.origin;
+  if (o === "live") return { origin: o, label: "Live run · measured just now" };
+  if (o === "precomputed") { const d = fmtDate(r?.createdAt); return { origin: o, label: d ? "Precomputed run · measured " + d : "Precomputed run" }; }
+  if (o === "mock") return { origin: o, label: "Placeholder data · not measured" };
+  return null;
+}
+
+type RefExt = { kind: string; measured: boolean; costMeasured?: boolean };
+/** Closed-model latency may be shown only when the closed model itself was called. */
+export function closedRefMeasured(c: CallSiteReport | null | undefined): boolean {
+  const r = c?.reference as RefExt | undefined;
+  return !!r && r.kind === "closed" && r.measured === true;
+}
+/** Closed-model cost (and savings) may be shown only when it was measured and its price is known. */
+export function closedCostMeasured(c: CallSiteReport | null | undefined): boolean {
+  const r = c?.reference as RefExt | undefined;
+  return closedRefMeasured(c) && r?.costMeasured !== false;
 }

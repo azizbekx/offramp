@@ -125,6 +125,8 @@ export interface Recommendation {
   reason: string;
   costSavingPct?: number;     // vs measured reference; undefined if reference cost was not measured
   speedup?: number;           // reference p50 / candidate p50
+  /** Set when the verdict is keep_closed but an open model passed the quality bar: a tested stand-in if the provider cuts you off. */
+  fallbackModelId?: string | null;
 }
 
 export interface CallSiteReport {
@@ -153,7 +155,9 @@ export interface AuditTotals {
 export interface AuditReport {
   id: string;
   createdAt: string;
-  sample: boolean;            // true = precomputed/sample data; the UI must label it
+  sample: boolean;            // true = the bundled sample repo was audited
+  /** How this report came to be. live = measured in this browser session; precomputed = measured earlier by scripts/run-audit.ts and shipped as /demo/audit.json; mock = hand-written placeholder. */
+  origin?: "live" | "precomputed" | "mock";
   scan: ScanResult;
   callSites: CallSiteReport[];
   totals: AuditTotals;
