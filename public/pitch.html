@@ -41,6 +41,52 @@
   .foot b { color: var(--ink); }
   .split { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; align-items: start; }
   .split ul { font-size: 2.7vh; }
+
+  /* motion: the written values are the resting state; everything animates in from hidden */
+  @keyframes rise { from { opacity: 0; transform: translateY(1.8vh); } to { opacity: 1; transform: none; } }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes spot { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+  @keyframes tick { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .slide.on > * { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+  .slide.on > *:nth-child(2) { animation-delay: .07s; } .slide.on > *:nth-child(3) { animation-delay: .16s; }
+  .slide.on > *:nth-child(4) { animation-delay: .26s; } .slide.on > *:nth-child(5) { animation-delay: .36s; }
+  .slide.on .cols > .card, .slide.on ul > li, .slide.on tbody tr { animation: rise .55s cubic-bezier(.2,.7,.2,1) both; }
+  .slide.on .cols > .card:nth-child(1), .slide.on ul > li:nth-child(1), .slide.on tbody tr:nth-child(1) { animation-delay: .25s; }
+  .slide.on .cols > .card:nth-child(2), .slide.on ul > li:nth-child(2), .slide.on tbody tr:nth-child(2) { animation-delay: .35s; }
+  .slide.on .cols > .card:nth-child(3), .slide.on ul > li:nth-child(3), .slide.on tbody tr:nth-child(3) { animation-delay: .45s; }
+  .slide.on ul > li:nth-child(4), .slide.on tbody tr:nth-child(4) { animation-delay: .55s; }
+  .slide.on ul > li:nth-child(5), .slide.on tbody tr:nth-child(5) { animation-delay: .65s; }
+  .slide.on ul > li:nth-child(n+6) { animation-delay: .75s; }
+  td.cost .v, td.cost .sv { display: block; }
+  td.cost .sv { font-size: 1.75vh; font-weight: 620; margin-top: .2vh; }
+  td.cost .bars { display: block; margin: .6vh 0 0 auto; width: 13vw; }
+  td.cost .bars i { display: block; height: .75vh; border-radius: 99px; width: var(--w); min-width: .35vw; margin-top: .35vh; transform-origin: left center; }
+  .bars i.o, .lg i.o { background: var(--accent); } .bars i.c, .lg i.c { background: #a3a9b6; }
+  .slide.on td.cost .bars i { animation: grow 1s cubic-bezier(.2,.7,.2,1) .7s both; }
+  .slide.on td.cost .bars i.c { animation-delay: .5s; }
+  .note .lg { white-space: nowrap; } .note .lg i { display: inline-block; width: 1.4vw; height: .75vh; border-radius: 99px; margin: 0 .35vw 0 0; vertical-align: middle; } .note .lg i.c { margin-left: .7vw; }
+  .demo { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.5fr); gap: 3vw; align-items: center; }
+  .steps { display: grid; gap: 1.4vh; }
+  .step { display: grid; grid-template-columns: auto 1fr; gap: 1.1vw; padding: 1.7vh 1.2vw; border: 1px solid transparent; border-radius: 1.4vh; position: relative; cursor: pointer; opacity: .55; transition: opacity .4s, background .4s, border-color .4s; overflow: hidden; }
+  .step.act { opacity: 1; background: #fff; border-color: var(--line); }
+  .step .n { font-size: 2vh; color: var(--accent); font-weight: 700; letter-spacing: .08em; padding-top: .35vh; }
+  .step b { display: block; font-size: 2.7vh; font-weight: 660; }
+  .step span { display: block; font-size: 2.05vh; line-height: 1.4; color: var(--muted); margin-top: .5vh; }
+  .step.act::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .45vh; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
+  .deck.playing .step.act::after { animation: tick 4.6s linear both; }
+  .steps a.btn { margin-top: 1vh; font-size: 2.5vh; padding: 1.5vh 2.6vh; justify-self: start; }
+  .steps .note { margin-top: 0; font-size: 1.85vh; }
+  .shot { width: min(100%, 86vh); justify-self: end; border: 1px solid var(--line); border-radius: 1.4vh; background: #fff; overflow: hidden; box-shadow: 0 2.4vh 6vh -2vh rgba(17,19,24,.28); }
+  .chrome { display: flex; align-items: center; gap: .5vw; padding: 1vh 1vw; border-bottom: 1px solid var(--line); background: #f4f5f7; font-size: 1.6vh; color: var(--muted); }
+  .chrome i { width: 1.1vh; height: 1.1vh; border-radius: 50%; background: #d3d6dd; } .chrome span { margin-left: .8vw; }
+  .view { position: relative; aspect-ratio: 1440 / 900; overflow: hidden; background: #fff; }
+  .frame { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; }
+  .frame.act { opacity: 1; }
+  .frame img { display: block; width: 100%; height: 100%; }
+  .hlbox { position: absolute; border: .3vh solid var(--accent); border-radius: .8vh; box-shadow: 0 0 0 200vmax rgba(17,19,24,.22); }
+  .frame.act .hlbox { animation: spot .7s cubic-bezier(.2,.7,.2,1) .8s both; }
+  @media (max-aspect-ratio: 17/10) { table { font-size: 2vh; } th { font-size: 1.8vh; } td, th { padding-right: 1.1vw; } td.cost .bars { width: 11vw; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -72,32 +118,42 @@
       <div class="card"><div class="n">03 DECIDE</div><h3>Verdict, patch, fallback</h3><p>Per call: migrate, migrate with review, or keep closed, with pass rate, cost and latency. Then a code patch and a fallback config for when a provider cuts you off.</p></div>
     </div>
   </section>
-  <section class="slide">
+  <section class="slide" id="demo">
     <div class="kicker">Demo</div>
     <h2>See it yourself in 60 seconds.</h2>
-    <div class="cols">
-      <div class="card"><div class="n">01 OPEN</div><h3>Open sample audit</h3><p>Seven closed-model calls found in a helpdesk app. Each has a verdict measured against the model it uses today: 3 migrate, 2 migrate with review, 2 keep closed.</p></div>
-      <div class="card"><div class="n">02 LOOK</div><h3>Click a call, then Cases</h3><p>Try "Refund request extraction". Every test input shows the expected answer and what each open model returned, with pass or fail, latency and cost.</p></div>
-      <div class="card"><div class="n">03 PATCH</div><h3>Migration plan</h3><p>Press "Generate patch" on a call. You get the code change that points it at Token Factory, plus a fallback config that keeps the closed model as backup.</p></div>
+    <div class="demo">
+      <div class="steps">
+        <div class="step act"><div class="n">01</div><div><b>Open sample audit</b><span>Seven closed-model calls found in a helpdesk app, each with a verdict measured against the model it uses today.</span></div></div>
+        <div class="step"><div class="n">02</div><div><b>Click a call, then Cases</b><span>Every test input with the expected answer and what each open model returned: pass or fail, latency, cost.</span></div></div>
+        <div class="step"><div class="n">03</div><div><b>Migration plan, Generate patch</b><span>The code change that points the call at Token Factory, plus a fallback config that keeps the closed model as backup.</span></div></div>
+        <a class="btn" href="/" target="_blank" rel="noopener">Open the live product</a>
+        <p class="note">Or watch it run: "Scan sample repo live" audits the same app in about a minute (312 requests on Token Factory).</p>
+      </div>
+      <div class="shot">
+        <div class="chrome"><i></i><i></i><i></i><span>offramp-nu.vercel.app</span></div>
+        <div class="view">
+          <div class="frame act"><img src="/pitch/01-audit.webp" alt="Audit overview: seven call sites with verdicts, pass rate, cost and latency"><div class="hlbox" style="left:19.44%;top:61.37%;width:78.33%;height:6.62%"></div></div>
+          <div class="frame"><img src="/pitch/02-cases.webp" alt="Case by case: the input, the expected answer and each open model's output"><div class="hlbox" style="left:19.44%;top:26.42%;width:78.33%;height:4.25%"></div></div>
+          <div class="frame"><img src="/pitch/03-patch.webp" alt="Migration plan: the generated patch and fallback config"><div class="hlbox" style="left:20.63%;top:37.6%;width:75.97%;height:7.4%"></div></div>
+        </div>
+      </div>
     </div>
-    <a class="btn" href="/" target="_blank" rel="noopener">Open the live product</a>
-    <p class="note">To watch it run now: "Scan sample repo live" audits the same app in about a minute (312 requests on Token Factory). "Compare a task" tests one prompt against your own closed model with your key.</p>
   </section>
 
   <section class="slide">
     <div class="kicker">Measurable model advantage</div>
-    <h2>Each call run both ways: the closed model in the code against open models on Token Factory.</h2>
+    <h2>Each call run both ways: closed original against open model.</h2>
     <table>
       <thead><tr><th>Call</th><th>Closed original</th><th>Open model</th><th class="num">Correct</th><th class="num">Cost per 1,000 requests</th><th class="num">Median latency</th><th>Verdict</th></tr></thead>
       <tbody>
-        <tr class="hl"><td>Refund extraction</td><td class="mono">gpt-6.2-sol</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num">$0.032 vs $1.107</td><td class="num">614 vs 2,287 ms</td><td><span class="pill good">Migrate</span></td></tr>
-        <tr class="hl"><td>Urgency rating</td><td class="mono">claude-haiku-5-5</td><td>Nemotron 3.5 Lightning</td><td class="num">11/12 vs 11/12</td><td class="num">$0.013 vs $0.031</td><td class="num">349 vs 569 ms</td><td><span class="pill good">Migrate</span></td></tr>
-        <tr class="hl"><td>Invoice extraction</td><td class="mono">gpt-6-luna</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num">$0.045 vs $0.079</td><td class="num">820 vs 1,333 ms</td><td><span class="pill good">Migrate</span></td></tr>
-        <tr><td>Handoff summary</td><td class="mono">claude-sonnet-5-5</td><td>DeepSeek V4.1 Flash</td><td class="num">12/12 judged equivalent</td><td class="num">$0.205 vs $4.190</td><td class="num">1,659 vs 2,630 ms</td><td><span class="pill warn">Review first</span></td></tr>
-        <tr><td>Ticket triage</td><td class="mono">gpt-6-luna</td><td>gpt-oss-120b</td><td class="num">12/12 vs 12/12</td><td class="num">$0.077 vs $0.035</td><td class="num">377 vs 967 ms</td><td><span class="pill bad">Keep closed</span></td></tr>
+        <tr class="hl"><td>Refund extraction</td><td class="mono">gpt-6.2-sol</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num cost"><span class="v">$0.032 vs $1.107</span><span class="sv good" data-count="97">97% lower</span><span class="bars"><i class="o" style="--w:2.9%"></i><i class="c" style="--w:100%"></i></span></td><td class="num">614 vs 2,287 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr class="hl"><td>Urgency rating</td><td class="mono">claude-haiku-5-5</td><td>Nemotron 3.5 Lightning</td><td class="num">11/12 vs 11/12</td><td class="num cost"><span class="v">$0.013 vs $0.031</span><span class="sv good" data-count="57">57% lower</span><span class="bars"><i class="o" style="--w:42.6%"></i><i class="c" style="--w:100%"></i></span></td><td class="num">349 vs 569 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr class="hl"><td>Invoice extraction</td><td class="mono">gpt-6-luna</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num cost"><span class="v">$0.045 vs $0.079</span><span class="sv good" data-count="43">43% lower</span><span class="bars"><i class="o" style="--w:57.5%"></i><i class="c" style="--w:100%"></i></span></td><td class="num">820 vs 1,333 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr><td>Handoff summary</td><td class="mono">claude-sonnet-5-5</td><td>DeepSeek V4.1 Flash</td><td class="num">12/12 judged equivalent</td><td class="num cost"><span class="v">$0.205 vs $4.190</span><span class="sv good" data-count="95">95% lower</span><span class="bars"><i class="o" style="--w:4.9%"></i><i class="c" style="--w:100%"></i></span></td><td class="num">1,659 vs 2,630 ms</td><td><span class="pill warn">Review first</span></td></tr>
+        <tr><td>Ticket triage</td><td class="mono">gpt-6-luna</td><td>gpt-oss-120b</td><td class="num">12/12 vs 12/12</td><td class="num cost"><span class="v">$0.077 vs $0.035</span><span class="sv bad">open costs more</span><span class="bars"><i class="o" style="--w:100%"></i><i class="c" style="--w:45.7%"></i></span></td><td class="num">377 vs 967 ms</td><td><span class="pill bad">Keep closed</span></td></tr>
       </tbody>
     </table>
-    <p class="note">Open model first, closed original second. Sample helpdesk app, 12 cases per call, measured 2 December 2026 through each provider's own API. Nemotron 3.5 Lightning matched the closed model's accuracy on three calls at 43% to 97% lower cost. On ticket triage the open model that matches costs more, so the verdict is to stay. The audit used 610 requests on Token Factory ($0.20) and 60 on the closed providers ($0.07).</p>
+    <p class="note"><span class="lg"><i class="o"></i>open model <i class="c"></i>closed original.</span> Open model first, closed original second. Sample helpdesk app, 12 cases per call, measured 2 December 2026 through each provider's own API. On ticket triage the open model that matches costs more, so the verdict is to stay. The audit used 610 requests on Token Factory ($0.20) and 60 on the closed providers ($0.07).</p>
   </section>
 
   <section class="slide">
@@ -151,6 +207,17 @@
   function show(n) { i = Math.min(slides.length - 1, Math.max(0, n)); slides.forEach((s, k) => s.classList.toggle('on', k === i)); document.getElementById('pos').textContent = (i + 1) + ' / ' + slides.length; history.replaceState(null, '', '#' + (i + 1)); }
   document.addEventListener('keydown', (e) => { if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); } if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); } if (e.key === 'Home') show(0); if (e.key === 'End') show(slides.length - 1); });
   document.getElementById('deck').addEventListener('click', (e) => { if (e.target.closest('a')) return; show(e.clientX > innerWidth / 3 ? i + 1 : i - 1); });
+  // demo walkthrough: loops only while its slide is showing; clicking a step jumps to it
+  const demo = document.getElementById('demo');
+  const frames = demo ? [...demo.querySelectorAll('.frame')] : [], steps = demo ? [...demo.querySelectorAll('.step')] : [];
+  let k = 0, loop = null;
+  function setK(n) { k = ((n % frames.length) + frames.length) % frames.length; frames.forEach((f, j) => f.classList.toggle('act', j === k)); steps.forEach((s, j) => s.classList.toggle('act', j === k)); }
+  function play(on) { clearInterval(loop); loop = null; document.getElementById('deck').classList.toggle('playing', on); if (on && frames.length) loop = setInterval(() => setK(k + 1), 4600); }
+  steps.forEach((s, j) => s.addEventListener('click', (e) => { e.stopPropagation(); setK(j); play(true); }));
+  // count-ups end on the exact text written in the HTML
+  function countUp(root) { root.querySelectorAll('[data-count]').forEach((el) => { const end = +el.dataset.count, text = el.dataset.text || (el.dataset.text = el.textContent); const t0 = performance.now() + 700, dur = 900; el.textContent = text.replace(String(end), '0'); (function step(t) { const p = Math.min(1, Math.max(0, (t - t0) / dur)); const v = Math.round(end * (1 - Math.pow(1 - p, 3))); el.textContent = p >= 1 ? text : text.replace(String(end), String(v)); if (p < 1) requestAnimationFrame(step); })(performance.now()); }); }
+  const baseShow = show;
+  show = function (n) { baseShow(n); const s = slides[i]; if (s === demo) { setK(0); play(true); } else play(false); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(s); };
   show(i);
 </script>
 </body>

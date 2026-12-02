@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offramp: pitch</title>
+<style>
+  :root { --ink:#111318; --muted:#5b6170; --line:#e3e5ea; --bg:#fbfbfc; --accent:#1f5fd6; --good:#0f7b4f; --warn:#9a5b00; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: ui-sans-serif, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif; }
+  .deck { height: 100vh; width: 100vw; overflow: hidden; position: relative; }
+  .slide { position: absolute; inset: 0; display: none; padding: 6vh 7vw 9vh; flex-direction: column; justify-content: center; }
+  .slide.on { display: flex; }
+  .kicker { font-size: 2vh; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 650; margin-bottom: 2vh; }
+  h1 { font-size: 7.2vh; line-height: 1.06; margin: 0 0 3vh; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; max-width: 22ch; }
+  h2 { font-size: 5vh; line-height: 1.1; margin: 0 0 3.5vh; letter-spacing: -0.015em; font-weight: 680; text-wrap: balance; max-width: 30ch; }
+  p.lead { font-size: 3.1vh; line-height: 1.4; color: var(--muted); max-width: 46ch; margin: 0 0 3vh; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2.1vh; max-width: 64ch; font-size: 2.9vh; }
+  li { line-height: 1.35; padding-left: 3.2vh; position: relative; }
+  li::before { content: ""; position: absolute; left: 0; top: 1.25vh; width: 1.2vh; height: 1.2vh; border-radius: 50%; background: var(--accent); }
+  li b { font-weight: 650; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4vw; margin-top: 1vh; }
+  .card { border: 1px solid var(--line); border-radius: 1.6vh; background: #fff; padding: 3vh 2vw; }
+  .card .n { font-size: 2vh; color: var(--accent); font-weight: 700; letter-spacing: .08em; }
+  .card h3 { font-size: 3.3vh; margin: 1vh 0 1.2vh; font-weight: 660; }
+  .card p { font-size: 2.35vh; line-height: 1.4; color: var(--muted); margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 2.3vh; }
+  .pill { white-space: nowrap; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 2vh; padding: 1.1vh 1.4vw 1.1vh 0; border-bottom: 1px solid var(--line); }
+  td { padding: 1.35vh 1.4vw 1.35vh 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.hl td { background: #eef4ff; }
+  tr.hl td { font-weight: 620; }
+  tr.hl td:first-child { padding-left: .8vw; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; white-space: nowrap; }
+  .note { font-size: 2vh; color: var(--muted); margin-top: 2.4vh; max-width: 110ch; line-height: 1.45; }
+  .pill { display: inline-block; font-size: 1.9vh; font-weight: 620; padding: .5vh 1.2vh; border-radius: 99px; border: 1px solid currentColor; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  a.btn { display: inline-block; align-self: flex-start; margin-top: 2vh; font-size: 3vh; font-weight: 650; color: #fff; background: var(--ink); padding: 1.8vh 3.2vh; border-radius: 1.4vh; text-decoration: none; }
+  .foot { position: absolute; left: 7vw; right: 7vw; bottom: 3.2vh; display: flex; justify-content: space-between; font-size: 1.8vh; color: var(--muted); }
+  .foot b { color: var(--ink); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; align-items: start; }
+  .split ul { font-size: 2.7vh; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <section class="slide on">
+    <div class="kicker">Offramp</div>
+    <h1>Which of your closed-model calls can run on open models? Measured, not guessed.</h1>
+    <p class="lead">Point it at a codebase. It finds every OpenAI, Anthropic and Google call, replays each one on open models on Nebius Token Factory, and tells you which to move, which to keep, and hands you the patch.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Problem and user</div>
+    <h2>Teams ship on one closed model and never find out what they could have moved.</h2>
+    <ul>
+      <li><b>Who:</b> the engineering lead at a product company with model calls spread across the codebase.</li>
+      <li><b>The pain:</b> the bill grows with every feature, and one provider can reprice, deprecate or cut access with little notice.</li>
+      <li><b>Today:</b> testing an alternative means hand-building a test set per call and comparing outputs by eye. It is slow manual work, so it does not happen.</li>
+      <li><b>What they need:</b> evidence per call, a safe switch, and a tested fallback for the calls they keep.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Product</div>
+    <h2>Three steps, from repository to patch.</h2>
+    <div class="cols">
+      <div class="card"><div class="n">01 SCAN</div><h3>Find every call</h3><p>Connect a GitHub repo. Static analysis finds each closed-model call; a Nemotron model reads the code and writes down the task, prompt, output format and whether it carries personal data.</p></div>
+      <div class="card"><div class="n">02 REPLAY</div><h3>Run it both ways</h3><p>The same inputs go to your current model and to five open models. Answers are scored against known answers, or by two judge models from different families for free text.</p></div>
+      <div class="card"><div class="n">03 DECIDE</div><h3>Verdict, patch, fallback</h3><p>Per call: migrate, migrate with review, or keep closed, with pass rate, cost and latency. Then a code patch and a fallback config for when a provider cuts you off.</p></div>
+    </div>
+  </section>
+  <section class="slide">
+    <div class="kicker">Demo</div>
+    <h2>See it yourself in 60 seconds.</h2>
+    <div class="cols">
+      <div class="card"><div class="n">01 OPEN</div><h3>Open sample audit</h3><p>Seven closed-model calls found in a helpdesk app. Each has a verdict measured against the model it uses today: 3 migrate, 2 migrate with review, 2 keep closed.</p></div>
+      <div class="card"><div class="n">02 LOOK</div><h3>Click a call, then Cases</h3><p>Try "Refund request extraction". Every test input shows the expected answer and what each open model returned, with pass or fail, latency and cost.</p></div>
+      <div class="card"><div class="n">03 PATCH</div><h3>Migration plan</h3><p>Press "Generate patch" on a call. You get the code change that points it at Token Factory, plus a fallback config that keeps the closed model as backup.</p></div>
+    </div>
+    <a class="btn" href="/" target="_blank" rel="noopener">Open the live product</a>
+    <p class="note">To watch it run now: "Scan sample repo live" audits the same app in about a minute (312 requests on Token Factory). "Compare a task" tests one prompt against your own closed model with your key.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Measurable model advantage</div>
+    <h2>Each call run both ways: the closed model in the code against open models on Token Factory.</h2>
+    <table>
+      <thead><tr><th>Call</th><th>Closed original</th><th>Open model</th><th class="num">Correct</th><th class="num">Cost per 1,000 requests</th><th class="num">Median latency</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>Refund extraction</td><td class="mono">gpt-6.2-sol</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num">$0.032 vs $1.107</td><td class="num">614 vs 2,287 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr class="hl"><td>Urgency rating</td><td class="mono">claude-haiku-5-5</td><td>Nemotron 3.5 Lightning</td><td class="num">11/12 vs 11/12</td><td class="num">$0.013 vs $0.031</td><td class="num">349 vs 569 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr class="hl"><td>Invoice extraction</td><td class="mono">gpt-6-luna</td><td>Nemotron 3.5 Lightning</td><td class="num">12/12 vs 12/12</td><td class="num">$0.045 vs $0.079</td><td class="num">820 vs 1,333 ms</td><td><span class="pill good">Migrate</span></td></tr>
+        <tr><td>Handoff summary</td><td class="mono">claude-sonnet-5-5</td><td>DeepSeek V4.1 Flash</td><td class="num">12/12 judged equivalent</td><td class="num">$0.205 vs $4.190</td><td class="num">1,659 vs 2,630 ms</td><td><span class="pill warn">Review first</span></td></tr>
+        <tr><td>Ticket triage</td><td class="mono">gpt-6-luna</td><td>gpt-oss-120b</td><td class="num">12/12 vs 12/12</td><td class="num">$0.077 vs $0.035</td><td class="num">377 vs 967 ms</td><td><span class="pill bad">Keep closed</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Open model first, closed original second. Sample helpdesk app, 12 cases per call, measured 2 December 2026 through each provider's own API. Nemotron 3.5 Lightning matched the closed model's accuracy on three calls at 43% to 97% lower cost. On ticket triage the open model that matches costs more, so the verdict is to stay. The audit used 610 requests on Token Factory ($0.20) and 60 on the closed providers ($0.07).</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Technical execution and Token Factory use</div>
+    <h2>Seven open models, three jobs.</h2>
+    <table>
+      <thead><tr><th>Role</th><th>Model on Token Factory</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td>Read code, describe each call, write test inputs, rewrite code for the patch</td><td>NVIDIA Nemotron 3 Ultra</td><td>The largest Nemotron; describes a call site in about 5 seconds</td></tr>
+        <tr><td>Replay candidates</td><td>Nemotron 3.5 Lightning, Qwen3 30B, gpt-oss-120b, Nemotron 3 Super, DeepSeek V4.1 Flash</td><td>A price ladder from $0.06 to $0.30 per million input tokens</td></tr>
+        <tr><td>Two judges for free text</td><td>Nemotron 3 Ultra and MiniMax M3</td><td>Different families, neither is a candidate; a pass needs both to agree</td></tr>
+        <tr><td>Baseline only</td><td>The customer's own closed model, with their key</td><td>Measured so the comparison is real; never used to produce output</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Runs as many short requests from the browser, so it works on serverless hosting. Reasoning is switched off for replay: in one test call that took Nemotron 3.5 Lightning from 5.2 s to 0.4 s with the same answer.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Responsible design</div>
+    <h2>It is allowed to say "do not migrate".</h2>
+    <ul>
+      <li><b>Keep closed is a real verdict.</b> In the sample audit, 2 of 7 calls stay: one because the open model costs more than the original, one because it uses tool calling we cannot replay yet.</li>
+      <li><b>Free text never gets an automatic yes.</b> Two judges from different families must agree, and the verdict is still "review a sample first".</li>
+      <li><b>No number without a measurement.</b> Savings appear only when the original model was run through its own API. Small samples are shown as small.</li>
+      <li><b>Keys and code stay yours.</b> Provider keys are sent once per request and never stored; calls that carry personal data are flagged.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Problem and company potential</div>
+    <h2>The audit is the way in. The fallback is why they stay.</h2>
+    <div class="split">
+      <ul>
+        <li><b>Wedge:</b> a free audit of one repository, with a report an engineering lead can forward.</li>
+        <li><b>Recurring:</b> re-run the customer's own test suite whenever a new open model or a price change lands, and keep a tested fallback wired in for every call.</li>
+        <li><b>Pricing:</b> a share of measured savings, or a seat price for continuous monitoring.</li>
+      </ul>
+      <ul>
+        <li><b>Why now:</b> on structured tasks, open models on Token Factory now match closed ones at a fraction of the cost. We measured it today.</li>
+        <li><b>Next:</b> replay tool-calling and vision calls, larger test sets from production logs, and pull requests instead of patch files.</li>
+      </ul>
+    </div>
+    <a class="btn" href="/" target="_blank" rel="noopener">offramp-nu.vercel.app</a>
+  </section>
+
+  <div class="foot"><span><b>Offramp</b> · built on Nebius Token Factory with NVIDIA Nemotron</span><span id="pos">1 / 7</span></div>
+</div>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = Math.min(slides.length - 1, Math.max(0, (parseInt(location.hash.slice(1), 10) || 1) - 1));
+  function show(n) { i = Math.min(slides.length - 1, Math.max(0, n)); slides.forEach((s, k) => s.classList.toggle('on', k === i)); document.getElementById('pos').textContent = (i + 1) + ' / ' + slides.length; history.replaceState(null, '', '#' + (i + 1)); }
+  document.addEventListener('keydown', (e) => { if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); } if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); } if (e.key === 'Home') show(0); if (e.key === 'End') show(slides.length - 1); });
+  document.getElementById('deck').addEventListener('click', (e) => { if (e.target.closest('a')) return; show(e.clientX > innerWidth / 3 ? i + 1 : i - 1); });
+  show(i);
+</script>
+</body>
+</html>

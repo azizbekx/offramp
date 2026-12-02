@@ -1,7 +1,7 @@
 # Offramp: submission answers
 
 Live product: https://offramp-nu.vercel.app (no login, no install)
-Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance; slide 4 is the 60-second demo path)
+Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance; slide 4 is an animated walkthrough of the product; a static copy is at /pitch-static.html)
 Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json
 
 All numbers below were measured on 2 December 2026 on the bundled sample helpdesk app, 12 test cases per task.
