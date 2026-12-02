@@ -102,7 +102,7 @@
 
   <section class="slide">
     <div class="kicker">Technical execution and Token Factory use</div>
-    <h2>Seven open models, three jobs.</h2>
+    <h2>The audit: seven open models, three jobs.</h2>
     <table>
       <thead><tr><th>Role</th><th>Model on Token Factory</th><th>Why this one</th></tr></thead>
       <tbody>
@@ -124,6 +124,20 @@
       <li><b>No number without a measurement.</b> Savings appear only when the original model was run through its own API. Small samples are shown as small.</li>
       <li><b>Keys and code stay yours.</b> Provider keys are sent once per request and never stored; calls that carry personal data are flagged.</li>
     </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Next step, already running</div>
+    <h2>Code review by five open models, with no closed model in the loop.</h2>
+    <table>
+      <thead><tr><th>Sample pull request</th><th>Result, 3 runs</th><th class="num">Cost per review</th><th class="num">Time</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>Refund endpoint, 5 planted defects</td><td>5/5, 5/5 and 4/5 confirmed by both verifiers; the one miss was shown as a split vote</td><td class="num">$0.031 to $0.039</td><td class="num">36 to 63 s</td></tr>
+        <tr><td>Page-size change, no known defect</td><td>1 low-severity finding confirmed per run; no high or medium finding confirmed</td><td class="num">$0.011 to $0.018</td><td class="num">24 s</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Three reviewers from different families (DeepSeek V4.1 Flash, gpt-oss-120b, Nemotron 3 Super) read the diff twice. Two verifiers from other families (Kimi K3.1 Pro, MiniMax M3) can reject a finding but never add one, and both must confirm it. Measured 2 December 2026 on Token Factory. One small sample each, with defects we planted, and not yet compared with a closed-model reviewer.</p>
+    <a class="btn" href="/review" target="_blank" rel="noopener">Open code review</a>
   </section>
 
   <section class="slide">

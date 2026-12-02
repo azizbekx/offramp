@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plug, Columns2, LayoutDashboard, GitPullRequestArrow, Boxes, Loader2, FolderGit2, ChevronRight, ArrowDownRight } from "lucide-react";
+import { Plug, Columns2, LayoutDashboard, GitPullRequestArrow, Boxes, ScanSearch, Loader2, FolderGit2, ChevronRight, ArrowDownRight } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu,
   SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, SidebarFooter, SidebarGroupLabel,
@@ -17,6 +17,7 @@ import { repoLabel } from "@/components/format";
 const NAV = [
   { href: "/", label: "Connect", icon: Plug },
   { href: "/compare", label: "Compare a task", icon: Columns2 },
+  { href: "/review", label: "Code review", icon: ScanSearch },
   { href: "/audit", label: "Audit overview", icon: LayoutDashboard },
   { href: "/migrate", label: "Migration plan", icon: GitPullRequestArrow },
   { href: "/models", label: "Model catalogue", icon: Boxes },
@@ -113,7 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 const GROUPS: { label: string; hrefs: string[] }[] = [
-  { label: "Start", hrefs: ["/", "/compare"] },
+  { label: "Start", hrefs: ["/", "/compare", "/review"] },
   { label: "Audit", hrefs: ["/audit", "/migrate"] },
 ];
 
@@ -135,5 +136,6 @@ function pageTitle(p: string): string {
   if (p.startsWith("/migrate")) return "Migration plan";
   if (p.startsWith("/models")) return "Model catalogue";
   if (p.startsWith("/compare")) return "Compare a task";
+  if (p.startsWith("/review")) return "Code review";
   return "Offramp";
 }

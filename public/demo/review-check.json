@@ -1,0 +1,360 @@
+{
+ "what": "Raw output of scripts/review-check.mts: the code review loop on the two bundled sample pull requests, three runs each.",
+ "measuredOn": "2026-12-02",
+ "reviewers": [
+  "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "openai/gpt-oss-120b",
+  "nvidia/nemotron-3-super-120b-a12b"
+ ],
+ "verifiers": [
+  "moonshotai/Kimi-K3.1-Pro",
+  "MiniMaxAI/MiniMax-M3"
+ ],
+ "rounds": 2,
+ "how": "pnpm tsx --env-file=.env.local scripts/review-check.mts [clean]. A planted defect counts as caught only when a finding confirmed by both verifiers cites its line (give or take one) with wording about that defect; creditedBy shows the finding that was credited. perReviewerRound1 is each reviewer's raw round-1 answer before verification. cost is USD on Token Factory, wallMs is wall-clock time.",
+ "notComparedWith": "No closed model was run on these pull requests.",
+ "plantedSample": [
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 62692,
+   "cost": 0.03885,
+   "stop": "Reached the limit of 2 rounds.",
+   "runs": [
+    "1 nemotron-3-super-120b-a12b 4 found 10921ms",
+    "1 gpt-oss-120b 7 found 14808ms",
+    "1 DeepSeek-V4.1-Flash-1017 8 found 16295ms",
+    "2 DeepSeek-V4.1-Flash-1017 2 found 8072ms",
+    "2 gpt-oss-120b 1 found 24638ms",
+    "2 nemotron-3-super-120b-a12b 8 found 24243ms"
+   ],
+   "perReviewerRound1": {
+    "nemotron-3-super-120b-a12b": "4/5",
+    "gpt-oss-120b": "4/5",
+    "DeepSeek-V4.1-Flash-1017": "5/5"
+   },
+   "candidates": 22,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 7309,
+     "cost": 0.02391,
+     "n": 11
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 12747,
+     "cost": 0.006725999999999999,
+     "n": 11
+    }
+   ],
+   "sample": "planted",
+   "confirmed": 7,
+   "caughtFinal": "5/5",
+   "creditedBy": {
+    "sql-injection": "32 User-controlled reason is concatenated into the UPDATE SQL",
+    "card-in-logs": "43 Full payment card number is written to application logs",
+    "amount": "28 Inverted and incomplete amount validation permits excessive or invalid refunds",
+    "unawaited-refund": "38 Refund state and customer notification are committed without confirming the payment refund",
+    "ownership": "24 Any authenticated user can refund another customer's order"
+   },
+   "missed": [],
+   "final": [
+    "confirmed 2/2 32 [high] x3 User-controlled reason is concatenated into the UPDATE SQL",
+    "confirmed 2/2 43 [high] x3 Full payment card number is written to application logs",
+    "confirmed 2/2 28 [high] x3 Inverted and incomplete amount validation permits excessive or invalid refunds",
+    "confirmed 2/2 38 [high] x3 Refund state and customer notification are committed without confirming the payment refund",
+    "confirmed 2/2 24 [high] x2 Any authenticated user can refund another customer's order",
+    "confirmed 2/2 32 [high] x1 Non-atomic refund flow allows duplicate refunds and inconsistent state",
+    "confirmed 2/2 41 [medium] x1 Notification failure returns an error after refund side effects",
+    "disputed 1/2 24 [medium] x2 db.one throws on missing order, making the 404 branch unreachable  -- This is true only under an assumption about code outside the change that the supplied diff does not establish. / The diff uses `db.one` for a lookup that may legitimately return no rows; the standard pg-promise behavior is to throw on empty result sets.",
+    "disputed 1/2 32 [medium] x1 Partial refunds incorrectly set order status to 'refunded'  -- The specific partial-refund sequence described by the candidate is blocked by the existing branch, and no downstream status requirements are shown. / The diff shows a single UPDATE that always sets status='refunded' regardless of whether the refund is partial or full.",
+    "disputed 1/2 23 [medium] x1 amount is not validated for type, positivity, or remaining refundable balance  -- This is the same root cause and fix as the more specific amount-validation candidates rather than an independent defect. / The diff shows `const { amount, reason } = req.body;` with no validation before use in arithmetic, SQL, and the provider call.",
+    "disputed 1/2 41 [medium] x1 Notification is sent to order.customer_email, not the requesting user  -- The candidate depends entirely on the missing ownership check and provides no independent evidence that order.customer_email is the wrong destination. / The diff shows `notify(order.customer_email, ...)` while the refund is attributed to `req.user.id`; the two are not verified to be the same person."
+   ]
+  },
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 35656,
+   "cost": 0.03125,
+   "stop": "Reached the limit of 2 rounds.",
+   "runs": [
+    "1 nemotron-3-super-120b-a12b 5 found 13669ms",
+    "1 gpt-oss-120b 7 found 13991ms",
+    "1 DeepSeek-V4.1-Flash-1017 7 found 14896ms",
+    "2 nemotron-3-super-120b-a12b 0 found 8571ms ERR answer was not readable JSON",
+    "2 gpt-oss-120b 3 found 8579ms",
+    "2 DeepSeek-V4.1-Flash-1017 3 found 10316ms"
+   ],
+   "perReviewerRound1": {
+    "nemotron-3-super-120b-a12b": "4/5",
+    "gpt-oss-120b": "4/5",
+    "DeepSeek-V4.1-Flash-1017": "5/5"
+   },
+   "candidates": 21,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 6063,
+     "cost": 0.020034,
+     "n": 9
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 10436,
+     "cost": 0.0045795,
+     "n": 9
+    }
+   ],
+   "sample": "planted",
+   "confirmed": 8,
+   "caughtFinal": "5/5",
+   "creditedBy": {
+    "sql-injection": "32 User-controlled reason is concatenated into the UPDATE SQL",
+    "amount": "28 Refund amount comparison is inverted",
+    "card-in-logs": "43 Full card number is written to application logs",
+    "ownership": "24 Any authenticated user can refund another customer's order",
+    "unawaited-refund": "38 Refund is recorded and reported successful without waiting for payment processing"
+   },
+   "missed": [],
+   "final": [
+    "confirmed 2/2 32 [high] x3 User-controlled reason is concatenated into the UPDATE SQL",
+    "confirmed 2/2 28 [high] x3 Refund amount comparison is inverted",
+    "confirmed 2/2 43 [high] x3 Full card number is written to application logs",
+    "confirmed 2/2 24 [high] x2 Any authenticated user can refund another customer's order",
+    "confirmed 2/2 38 [high] x2 Refund is recorded and reported successful without waiting for payment processing",
+    "confirmed 2/2 32 [medium] x2 Order update and refund insertion are not atomic",
+    "confirmed 2/2 23 [medium] x2 Refund amount is not validated as a positive finite number",
+    "confirmed 2/2 41 [medium] x1 Notification failure turns an already-recorded refund into a failed request",
+    "disputed 1/2 24 [medium] x2 `db.one` throws on zero rows, so the 404 branch is unreachable  -- The alleged defect is only true under an assumption about code outside the change that the diff does not establish. / The diff uses `db.one` for a lookup that may legitimately return no rows, with a null-check that cannot fire."
+   ]
+  },
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 42837,
+   "cost": 0.03322,
+   "stop": "Round 2 found nothing new, so the loop stopped.",
+   "runs": [
+    "1 gpt-oss-120b 6 found 11476ms",
+    "1 nemotron-3-super-120b-a12b 4 found 11710ms",
+    "1 DeepSeek-V4.1-Flash-1017 9 found 14973ms",
+    "2 DeepSeek-V4.1-Flash-1017 2 found 5042ms",
+    "2 gpt-oss-120b 2 found 17798ms",
+    "2 nemotron-3-super-120b-a12b 8 found 18104ms"
+   ],
+   "perReviewerRound1": {
+    "gpt-oss-120b": "3/5",
+    "nemotron-3-super-120b-a12b": "4/5",
+    "DeepSeek-V4.1-Flash-1017": "5/5"
+   },
+   "candidates": 19,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 5246,
+     "cost": 0.020826,
+     "n": 10
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 9750,
+     "cost": 0.0044535,
+     "n": 10
+    }
+   ],
+   "sample": "planted",
+   "confirmed": 7,
+   "caughtFinal": "4/5",
+   "creditedBy": {
+    "sql-injection": "32 User-controlled reason is concatenated into SQL",
+    "amount": "28 Refund amount comparison is inverted",
+    "unawaited-refund": "38 Database and customer notification commit to a refund before payment succeeds",
+    "ownership": "24 Order lookup does not verify customer ownership"
+   },
+   "missed": [
+    "card-in-logs"
+   ],
+   "final": [
+    "confirmed 2/2 32 [high] x3 User-controlled reason is concatenated into SQL",
+    "confirmed 2/2 28 [high] x3 Refund amount comparison is inverted",
+    "confirmed 2/2 38 [high] x2 Database and customer notification commit to a refund before payment succeeds",
+    "confirmed 2/2 24 [high] x1 Order lookup does not verify customer ownership",
+    "confirmed 2/2 23 [medium] x1 Refund amount is not checked for presence, numeric type, or finiteness",
+    "confirmed 2/2 41 [medium] x1 Notification failure turns an already-recorded refund into a failed request",
+    "confirmed 2/2 28 [medium] x1 Zero and negative refund amounts are accepted",
+    "disputed 1/2 43 [high] x3 Card number is written to application logs  -- The added logger call explicitly includes the card number; this is a direct sensitive-data disclosure, not merely a style concern. / The diff explicitly logs `order.card_number`; regardless of whether the column stores full PANs or masked values, logging it is unsafe and the change introduces this behavior.",
+    "disputed 1/2 25 [medium] x2 Missing-order branch is unreachable; db.one throws instead of returning null  -- This depends entirely on an external API assumption. The explicit null check is also consistent with a wrapper that returns no row rather than throwing. / The diff uses `db.one` and then checks for a null result, which is inconsistent with the library's documented behavior.",
+    "disputed 1/2 32 [low] x1 Order status always set to 'refunded' even for partial refunds  -- The current inverted validation already blocks ordinary partial refunds, and the diff does not establish that `refunded` is invalid once partial refunds are corrected. / The diff unconditionally sets `status = 'refunded'` regardless of whether the refund is partial or full."
+   ]
+  }
+ ],
+ "cleanSample": [
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 23588,
+   "cost": 0.01779,
+   "stop": "Reached the limit of 2 rounds.",
+   "runs": [
+    "1 nemotron-3-super-120b-a12b 1 found 3502ms",
+    "1 DeepSeek-V4.1-Flash-1017 2 found 4895ms",
+    "1 gpt-oss-120b 0 found 7629ms",
+    "2 DeepSeek-V4.1-Flash-1017 1 found 4464ms",
+    "2 nemotron-3-super-120b-a12b 1 found 9105ms",
+    "2 gpt-oss-120b 1 found 10533ms"
+   ],
+   "perReviewerRound1": {
+    "nemotron-3-super-120b-a12b": "0/5",
+    "DeepSeek-V4.1-Flash-1017": "0/5",
+    "gpt-oss-120b": "0/5"
+   },
+   "candidates": 5,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 4134,
+     "cost": 0.009696,
+     "n": 4
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 5400,
+     "cost": 0.0028122000000000004,
+     "n": 4
+    }
+   ],
+   "sample": "clean (every confirmed finding is a false alarm)",
+   "confirmed": 1,
+   "caughtFinal": "0/5",
+   "creditedBy": {},
+   "missed": [
+    "ownership",
+    "amount",
+    "sql-injection",
+    "unawaited-refund",
+    "card-in-logs"
+   ],
+   "final": [
+    "confirmed 2/2 20 [low] x2 pageSize accepts partially numeric strings instead of falling back to the default",
+    "disputed 1/2 20 [low] x1 Array-valued ?limit= (e.g. ?limit=1&limit=2) is silently coerced to the first element  -- The candidate itself identifies only surprising, undocumented behavior for an ambiguous repeated parameter, not a violation of the stated limit range or a concrete failure. The resulting value is still a safe, bounded page size. / Confirmed: the helper does not handle the array case that Express produces for repeated query params.",
+    "rejected 0/2 28 [high] x1 SQL injection via LIMIT parameter due to direct interpolation without sanitization  -- The SQL contains the placeholder $2 and passes limit separately in the parameter array; there is no direct interpolation. pageSize also enforces a server-side integer result between 1 and 100. The suggested possibility of improper driver coercion or future query changes is speculative and does not identify an exploitable defect in the diff. / Rejected: pg-promise parameterizes $2 correctly, and the value is already validated and clamped. This is not a SQL injection vulnerability.",
+    "rejected 0/2 29 [low] x1 LIMIT bound as a JS number rather than a validated integer string  -- In the current implementation, every successful parseInt result is an integer, values below 1 return the default, and Math.min preserves integer results. NaN and fractional values cannot be returned, so the report depends entirely on speculative future changes. / Rejected: the current helper's return type is guaranteed to be an integer in [1, 100]; the concern is about hypothetical future modifications, not a defect in the code shown."
+   ]
+  },
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 24088,
+   "cost": 0.011,
+   "stop": "Round 2 found nothing new, so the loop stopped.",
+   "runs": [
+    "1 nemotron-3-super-120b-a12b 1 found 3617ms",
+    "1 DeepSeek-V4.1-Flash-1017 2 found 6410ms",
+    "1 gpt-oss-120b 0 found 11454ms",
+    "2 DeepSeek-V4.1-Flash-1017 0 found 966ms",
+    "2 nemotron-3-super-120b-a12b 1 found 1108ms",
+    "2 gpt-oss-120b 0 found 8092ms"
+   ],
+   "perReviewerRound1": {
+    "nemotron-3-super-120b-a12b": "0/5",
+    "DeepSeek-V4.1-Flash-1017": "0/5",
+    "gpt-oss-120b": "0/5"
+   },
+   "candidates": 3,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 1925,
+     "cost": 0.005786,
+     "n": 2
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 4521,
+     "cost": 0.0019716,
+     "n": 2
+    }
+   ],
+   "sample": "clean (every confirmed finding is a false alarm)",
+   "confirmed": 1,
+   "caughtFinal": "0/5",
+   "creditedBy": {},
+   "missed": [
+    "ownership",
+    "amount",
+    "sql-injection",
+    "unawaited-refund",
+    "card-in-logs"
+   ],
+   "final": [
+    "confirmed 2/2 20 [low] x2 pageSize accepts partially numeric strings instead of falling back to the default",
+    "rejected 0/2 28 [low] x1 LIMIT $2 relies on driver support for parameterized LIMIT  -- pageSize always returns a JavaScript number, PostgreSQL supports parameterized LIMIT, and the diff provides no evidence that the database layer converts this parameter to text or otherwise mishandles it. / pageSize always returns a JS number (DEFAULT_PAGE_SIZE is the numeric literal 50, and the other branch returns Math.min(n, MAX_PAGE_SIZE) where n is a parsed integer). Standard pg drivers (pg, pg-promise) bind JS numbers as bigint/int. The diff gives no reason to believe the driver would stringify the parameter, and the candidate itself acknowledges this is 'usually fine'. This is a speculative co"
+   ]
+  },
+  {
+   "verifiers": [
+    "moonshotai/Kimi-K3.1-Pro",
+    "MiniMaxAI/MiniMax-M3"
+   ],
+   "wallMs": 23931,
+   "cost": 0.01249,
+   "stop": "Reached the limit of 2 rounds.",
+   "runs": [
+    "1 nemotron-3-super-120b-a12b 1 found 3345ms",
+    "1 DeepSeek-V4.1-Flash-1017 1 found 8017ms",
+    "1 gpt-oss-120b 0 found 11905ms",
+    "2 nemotron-3-super-120b-a12b 1 found 1146ms",
+    "2 DeepSeek-V4.1-Flash-1017 1 found 3084ms",
+    "2 gpt-oss-120b 0 found 8885ms"
+   ],
+   "perReviewerRound1": {
+    "nemotron-3-super-120b-a12b": "0/5",
+    "DeepSeek-V4.1-Flash-1017": "0/5",
+    "gpt-oss-120b": "0/5"
+   },
+   "candidates": 3,
+   "verify": [
+    {
+     "m": "moonshotai/Kimi-K3.1-Pro",
+     "ms": 2708,
+     "cost": 0.007494,
+     "n": 3
+    },
+    {
+     "m": "MiniMaxAI/MiniMax-M3",
+     "ms": 3120,
+     "cost": 0.0016947,
+     "n": 3
+    }
+   ],
+   "sample": "clean (every confirmed finding is a false alarm)",
+   "confirmed": 1,
+   "caughtFinal": "0/5",
+   "creditedBy": {},
+   "missed": [
+    "ownership",
+    "amount",
+    "sql-injection",
+    "unawaited-refund",
+    "card-in-logs"
+   ],
+   "final": [
+    "confirmed 2/2 20 [low] x1 Malformed limit strings with numeric prefixes are accepted",
+    "rejected 0/2 27 [high] x1 SQL injection via parameterized query misuse  -- The candidate is speculative about pg-promise behavior and is contradicted by the parameterized query and numeric normalization in the diff. / The reviewer speculates that pg-promise might treat numeric parameters unsafely, but pg-promise's parameterized queries are safe by design. The diff uses standard parameter binding, not string interpolation.",
+    "rejected 0/2 27 [medium] x1 Unbounded result set enables resource exhaustion  -- The claim of an unbounded result set is contradicted by MAX_PAGE_SIZE and LIMIT $2, and the candidate does not identify a specific resource-exhaustion regression. / The reviewer's claim that 'no pagination caps prevent excessive data transfer' is directly contradicted by the diff, which adds a hard cap of 100."
+   ]
+  }
+ ]
+}

@@ -2,9 +2,9 @@
 
 Live product: https://offramp-nu.vercel.app (no login, no install)
 Pitch slides: https://offramp-nu.vercel.app/pitch.html (arrow keys or click to advance; slide 4 is an animated walkthrough of the product; a static copy is at /pitch-static.html)
-Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json
+Measurement data (proof link): https://offramp-nu.vercel.app/demo/audit.json (audit) and https://offramp-nu.vercel.app/demo/review-check.json (code review)
 
-All numbers below were measured on 2 December 2026 on the bundled sample helpdesk app, 12 test cases per task.
+All numbers below were measured on 2 December 2026. The audit numbers are from the bundled sample helpdesk app, 12 test cases per task. The code review numbers are from two bundled sample pull requests, three runs each.
 
 ## What did you build, and what problem does it solve?
 
@@ -20,11 +20,13 @@ Try it in 60 seconds: open the link and click "Open sample audit" (seven calls, 
 
 ## Models and Token Factory use
 
-Every model that produces output runs on Nebius Token Factory. Seven open models, three jobs:
+Every model that produces output runs on Nebius Token Factory. The audit uses seven open models for three jobs:
 
 - **NVIDIA Nemotron 3 Ultra** reads the code around each call and writes down the task, prompt, variables, output format and whether personal data is sent. It also writes test inputs when none exist and rewrites non-OpenAI SDK code for the migration patch.
 - **Replay candidates**: NVIDIA Nemotron 3.5 Lightning, Qwen3 30B Instruct, gpt-oss-120b, NVIDIA Nemotron 3 Super 120B and DeepSeek V4.1 Flash. They form a price ladder from $0.06 to $0.30 per million input tokens, so the tool can pick the cheapest model that clears the quality bar for each call.
 - **Two judges** for free-text answers: NVIDIA Nemotron 3 Ultra and MiniMax M3. They come from different model families, neither is a replay candidate (so no model grades its own answer), and a pass requires both to agree, because a single model judge is unreliable.
+
+The code review page (see "Next step" below) reuses three of these as reviewers and MiniMax M3 as a verifier, and adds an eighth open model, Kimi K3.1 Pro, as the second verifier.
 
 Closed models (OpenAI gpt-6.2-sol and gpt-6-luna, Anthropic claude-sonnet-5-5 and claude-haiku-5-5) are used for one thing only: as the baseline being measured, called with the customer's own key. They never produce output for the product.
 
@@ -68,6 +70,30 @@ Limits of this measurement:
 - The support-reply call uses a Google model and no Google key was available, so it was compared with an open reference model only, and the report says so.
 
 Proof: https://offramp-nu.vercel.app/demo/audit.json holds every input, output, score, latency and cost. The same data is browsable under "Open sample audit".
+
+## Next step, already running: code review on open models
+
+The audit covers single calls. The harder question is whether open models can take over multi-step work that teams hand to a closed model today, and code review is the first one we tested. The "Code review" page takes a pull request (a GitHub URL, a pasted diff or a bundled sample) and runs a loop on Token Factory:
+
+- **Three reviewers** from different families (DeepSeek V4.1 Flash, gpt-oss-120b, NVIDIA Nemotron 3 Super) read the diff on their own, then read it again knowing what was already found and report only what is missing.
+- **Two verifiers** from two other families (Kimi K3.1 Pro, MiniMax M3) see the diff and the candidate findings. They can reject a finding but cannot add one, and a finding is shown as confirmed only when both confirm it. Split votes are shown as split, not hidden.
+
+Measured on 2 December 2026 on the two bundled sample pull requests, three runs each:
+
+| Sample pull request | Result (3 runs) | Cost per review | Time per review |
+|---|---|---|---|
+| Refund endpoint with 5 planted defects | 5/5, 5/5 and 4/5 planted defects confirmed by both verifiers (14 of 15) | $0.031 to $0.039 | 36 to 63 s |
+| Page-size change with no known defect | 1 low-severity finding confirmed in each run; no high or medium finding confirmed | $0.011 to $0.018 | 24 s |
+
+In the 4/5 run the missed defect (card number written to the logs) was found by all three reviewers and confirmed by one verifier, so it was shown as a split vote. On the clean sample the confirmed finding was the same each time (the page-size parser accepts "12abc" as 12, which contradicts its own comment), and the false "SQL injection" candidates that reviewers raised in two of the three runs were rejected by both verifiers.
+
+Limits of this measurement:
+- One small sample diff for each case, with defects we planted ourselves. It shows the loop works; it does not show how it does on real pull requests.
+- No closed model was run on these diffs, so there is no claim here that this matches or beats a closed-model reviewer.
+- DeepSeek V4.1 Flash alone found all five planted defects in every run, so this sample cannot show what the other two reviewers add.
+- On the planted sample the loop also confirmed two to three findings per run that we did not plant (for example a missing transaction). They are not scored.
+
+Proof: https://offramp-nu.vercel.app/demo/review-check.json holds the raw output of all six runs. To reproduce: open "Code review", choose "Sample PR: 5 planted bugs" and press "Run review".
 
 ## Responsible design
 
